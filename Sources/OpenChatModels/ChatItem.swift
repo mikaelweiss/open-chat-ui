@@ -178,6 +178,12 @@ public enum ToolOrigin: Sendable, Hashable, Codable {
     case client
     case server
     case mcp(serverID: String)
+
+    /// Hosted tools and remote MCP calls run by the provider. Their calls and outputs stay on the
+    /// server and are never replayed to a model as client function calls.
+    public var isServerSide: Bool {
+        self != .client
+    }
 }
 
 public enum ToolApprovalState: String, Sendable, Hashable, Codable {
@@ -323,6 +329,16 @@ public struct ArtifactItem: Sendable, Hashable, Codable, Identifiable {
         self.capabilityID = capabilityID
         self.payload = payload
         self.createdAt = createdAt
+    }
+}
+
+extension Array where Element == ChatItem {
+    /// Call IDs of server-side tool calls, so transports can leave out their results too.
+    public var serverToolCallIDs: Set<String> {
+        Set(compactMap { item -> String? in
+            guard let call = item.toolCall, call.origin.isServerSide else { return nil }
+            return call.callID
+        })
     }
 }
 

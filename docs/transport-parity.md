@@ -18,9 +18,21 @@
 | **Mistral** | `.mistral(auth:model:)` | `.openResponses` | Reasoning items |
 | **Gemini (OpenAI compat)** | `.geminiOpenAICompat(auth:model:)` | `.chatCompletions` | `reasoning_effort` |
 | **Ollama / LM Studio** | `.ollama(...)` / `.lmStudio(...)` | `.openResponses` | Local reasoning |
-| **Custom / Proxy** | `.proxy(baseURL:wireFormat:auth:model:)` | `.openResponses` (opt-in `.auto` fallback on `404`/`405`) | Both formats |
+| **Custom / Proxy** | `.proxy(baseURL:wireFormat:auth:model:backgroundRuns:)` | `.openResponses` (opt-in `.auto` fallback on `404`/`405`; opt-in background runs) | Both formats |
 | **Anthropic (Native)** | `AnthropicMessagesTransport` (`OpenChatProviders`) | Native `POST /v1/messages` | Extended thinking |
 | **Gemini (Native)** | `GeminiTransport` (`OpenChatProviders`) | Native `generateContent` | Thinking budget |
+
+### Background Runs (`ResumableChatTransport`)
+
+Opt in with `ChatEndpoint.backgroundRuns` (default `false`). Supported by `OpenResponsesTransport` and by `AutoTransport` until it falls back to Chat Completions.
+
+| Operation | Wire Format |
+| :--- | :--- |
+| Start | `POST /responses` with `"background": true`, `"store": true`, `"stream": true` (no `include: ["reasoning.encrypted_content"]`) |
+| Resume | `GET /responses/{id}?stream=true[&starting_after={n}]`, `Accept: text/event-stream` |
+| Cancel | `POST /responses/{id}/cancel` |
+| Events | `response.queued`, `response.cancelled` (`finishReason: .cancelled`), `sequence_number` → `.sequence(n)` |
+| Server-side approvals | `resolveApproval(runID:callID:decision:)`, not implemented by the built-in transports (`unsupportedEndpoint`) |
 
 ## Decoupled Speech-to-Text (STT) & Text-to-Speech (TTS)
 

@@ -14,9 +14,13 @@ public enum ChatStreamEvent: Sendable, Hashable {
     case toolCallStarted(itemID: String, callID: String, name: String)
     case toolCallArgumentsDelta(itemID: String, delta: String)
     case toolCallCompleted(ToolCallItem)
+    /// Output of a tool that ran on the server, such as a hosted search or MCP call.
+    case toolResult(ToolResultItem)
     case citation(itemID: String, Citation)
     case artifact(ArtifactItem)
     case usage(TokenUsage)
+    /// Position of the most recent event in a resumable run. Resuming after it skips everything already applied.
+    case sequence(Int)
     case completed(responseID: String?, finishReason: FinishReason)
 }
 

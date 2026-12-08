@@ -76,3 +76,63 @@ func waitUntil(timeout: Duration = .seconds(2), _ condition: @MainActor () -> Bo
 func temporaryDirectory() -> URL {
     FileManager.default.temporaryDirectory.appending(path: "OpenChatCoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
 }
+
+/// A resumable transport with scripted `send` and `resume` streams that records every server call.
+final class MockResumableTransport: ResumableChatTransport, @unchecked Sendable {
+    struct ResumeCall: Equatable {
+        var runID: String
+        var afterSequence: Int?
+    }
+
+    struct ApprovalCall: Equatable {
+        var runID: String
+        var callID: String
+        var decision: ApprovalDecision
+    }
+
+    let sends: MockTransport
+    private let resumes: MockTransport
+    private let lock = NSLock()
+    private var recordedResumes: [ResumeCall] = []
+    private var recordedCancels: [String] = []
+    private var recordedApprovals: [ApprovalCall] = []
+    private let approvalError: ChatError?
+
+    init(sendSteps: [MockTransport.Step] = [], resumeSteps: [MockTransport.Step] = [], approvalError: ChatError? = nil) {
+        self.sends = MockTransport(steps: sendSteps)
+        self.resumes = MockTransport(steps: resumeSteps)
+        self.approvalError = approvalError
+    }
+
+    var resumeCalls: [ResumeCall] { lock.withLock { recordedResumes } }
+    var cancelledRunIDs: [String] { lock.withLock { recordedCancels } }
+    var approvalCalls: [ApprovalCall] { lock.withLock { recordedApprovals } }
+
+    func send(_ request: ChatRequest) -> AsyncThrowingStream<ChatStreamEvent, any Error> {
+        sends.send(request)
+    }
+
+    func resume(runID: String, afterSequence: Int?) -> AsyncThrowingStream<ChatStreamEvent, any Error> {
+        lock.withLock { recordedResumes.append(ResumeCall(runID: runID, afterSequence: afterSequence)) }
+        return resumes.send(ChatRequest(model: "resume", items: []))
+    }
+
+    func cancel(runID: String) async throws {
+        lock.withLock { recordedCancels.append(runID) }
+    }
+
+    func resolveApproval(runID: String, callID: String, decision: ApprovalDecision) async throws {
+        lock.withLock { recordedApprovals.append(ApprovalCall(runID: runID, callID: callID, decision: decision)) }
+        if let approvalError { throw approvalError }
+    }
+}
+
+/// Polls an async condition, failing open after a timeout so a broken test can't hang.
+@MainActor
+func eventually(timeout: Duration = .seconds(2), _ condition: () async throws -> Bool) async rethrows {
+    let clock = ContinuousClock()
+    let deadline = clock.now + timeout
+    while try await !condition(), clock.now < deadline {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}

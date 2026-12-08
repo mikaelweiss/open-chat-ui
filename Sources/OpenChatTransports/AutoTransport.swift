@@ -33,7 +33,10 @@ public final class WireFormatCache: @unchecked Sendable {
 ///
 /// Authentication, rate-limit, and server errors never trigger a fallback, because switching
 /// formats would hide the real problem.
-public struct AutoTransport: ChatTransport {
+///
+/// Background runs are an Open Responses feature, so `resume` and `cancel` fail with
+/// `unsupportedEndpoint` once the base URL has fallen back to Chat Completions.
+public struct AutoTransport: ResumableChatTransport {
     public let baseURL: URL
     private let responses: OpenResponsesTransport
     private let completions: ChatCompletionsTransport
@@ -85,10 +88,28 @@ public struct AutoTransport: ChatTransport {
                 var fallbackRequest = request
                 fallbackRequest.historyMode = .stateless
                 fallbackRequest.previousResponseID = nil
+                fallbackRequest.background = false
                 for try await event in completions.send(fallbackRequest) {
                     continuation.yield(event)
                 }
             }
         }
+    }
+
+    public func resume(runID: String, afterSequence: Int?) -> AsyncThrowingStream<ChatStreamEvent, any Error> {
+        let baseURL = baseURL
+        guard cache.resolvedFormat(for: baseURL) != .chatCompletions else {
+            return .chatEvents { _ in
+                throw ChatError(.unsupportedEndpoint, diagnostic: "Background runs need Open Responses; \(baseURL.absoluteString) fell back to Chat Completions")
+            }
+        }
+        return responses.resume(runID: runID, afterSequence: afterSequence)
+    }
+
+    public func cancel(runID: String) async throws {
+        guard cache.resolvedFormat(for: baseURL) != .chatCompletions else {
+            throw ChatError(.unsupportedEndpoint, diagnostic: "Background runs need Open Responses; \(baseURL.absoluteString) fell back to Chat Completions")
+        }
+        try await responses.cancel(runID: runID)
     }
 }

@@ -12,6 +12,10 @@ public struct ChatSessionConfiguration: Sendable, Hashable {
     public var historyMode: HistoryMode
     /// Upper bound on consecutive tool rounds in one turn, so a confused model can't loop forever.
     public var maxToolIterations: Int
+    /// Runs responses as server-side background runs when the transport is a `ResumableChatTransport`.
+    /// The run's ID is saved with the conversation, so leaving the app or relaunching it can re-attach.
+    /// Incognito chats never use background runs.
+    public var backgroundRuns: Bool
 
     public init(
         model: String,
@@ -20,7 +24,8 @@ public struct ChatSessionConfiguration: Sendable, Hashable {
         skills: [ChatSkill] = [],
         reasoningEffort: ReasoningEffort? = nil,
         historyMode: HistoryMode = .stateless,
-        maxToolIterations: Int = 8
+        maxToolIterations: Int = 8,
+        backgroundRuns: Bool = false
     ) {
         self.model = model
         self.baseInstructions = baseInstructions
@@ -29,6 +34,7 @@ public struct ChatSessionConfiguration: Sendable, Hashable {
         self.reasoningEffort = reasoningEffort
         self.historyMode = historyMode
         self.maxToolIterations = maxToolIterations
+        self.backgroundRuns = backgroundRuns
     }
 
     /// Base instructions, project instructions, and enabled skills, separated by blank lines.
@@ -56,6 +62,11 @@ public enum ChatSessionCommand: Sendable {
     /// Turns a configured skill on or off for the rest of the session. Unknown IDs are ignored.
     case setSkillEnabled(id: String, enabled: Bool)
     case dismissError
+    /// Lets a background run keep going on the server while this device stops listening, for example
+    /// when the app moves to the background. Nothing is marked stopped; `resumeIfNeeded` picks it up later.
+    case detach
+    /// Re-attaches to a background run that is still in progress, if there is one.
+    case resumeIfNeeded
 }
 
 public struct SessionSearchMatch: Sendable, Hashable, Identifiable {

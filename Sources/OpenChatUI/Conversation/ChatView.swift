@@ -17,6 +17,7 @@ public struct ChatView: View {
     @State private var pendingArtifact: ArtifactItem?
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.customChatTheme) private var inheritedTheme
     @Environment(\.isOpenChatEnvironmentAdaptive) private var isInheritedAdaptive
 
@@ -116,6 +117,22 @@ public struct ChatView: View {
         }
         .onChange(of: theme) { _, newTheme in
             context.theme = newTheme
+        }
+        .task {
+            // Inside `ChatWorkspaceView` the workspace handles background runs.
+            guard shellChrome == nil else { return }
+            await session.perform(.resumeIfNeeded)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard shellChrome == nil else { return }
+            switch phase {
+            case .active:
+                Task { await session.perform(.resumeIfNeeded) }
+            case .background:
+                Task { await session.perform(.detach) }
+            default:
+                break
+            }
         }
         .animation(.snappy, value: screen.isFindActive)
         .animation(.snappy, value: showsShellBottomBar)

@@ -86,6 +86,7 @@ public struct ChatCompletionsTransport: ChatTransport {
         }
         // Index of the assistant message that tool calls in the current turn attach to.
         var openAssistant: Int?
+        let serverCallIDs = request.items.serverToolCallIDs
         for item in request.items {
             switch item {
             case .message(let message):
@@ -98,7 +99,7 @@ public struct ChatCompletionsTransport: ChatTransport {
                     openAssistant = nil
                 }
             case .toolCall(let call):
-                if case .server = call.origin { continue }
+                if call.origin.isServerSide { continue }
                 let index: Int
                 if let openAssistant {
                     index = openAssistant
@@ -116,6 +117,7 @@ public struct ChatCompletionsTransport: ChatTransport {
                 messages[index]["tool_calls"] = .array(calls)
                 if messages[index]["content"]?.stringValue == "" { messages[index]["content"] = .null }
             case .toolResult(let result):
+                if serverCallIDs.contains(result.callID) { continue }
                 messages.append(["role": "tool", "tool_call_id": .string(result.callID), "content": .string(result.output)])
                 openAssistant = nil
             case .reasoning, .artifact:

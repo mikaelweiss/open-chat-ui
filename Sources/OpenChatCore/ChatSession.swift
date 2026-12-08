@@ -29,6 +29,8 @@ public final class ChatSession {
     @ObservationIgnored private var statefulCursor: Int?
     @ObservationIgnored private let log = OpenChatLog(category: "ChatSession")
     @ObservationIgnored private let blockParser = MarkdownBlockParser()
+    /// Set by `detach` so the interrupted stream leaves its background run untouched.
+    @ObservationIgnored private var detachRequested = false
 
     public init(
         conversation: ChatConversation = ChatConversation(),
@@ -83,6 +85,20 @@ public final class ChatSession {
         activityItems.filter { $0.kind == .file }
     }
 
+    private var resumable: (any ResumableChatTransport)? {
+        transport as? any ResumableChatTransport
+    }
+
+    /// Whether new responses run as background runs whose IDs are saved for re-attaching.
+    private var tracksBackgroundRuns: Bool {
+        configuration.backgroundRuns && resumable != nil && !conversation.isIncognito
+    }
+
+    /// Server-side tool calls waiting for a decision. Their run stays open until they're answered.
+    private var hasPendingServerApprovals: Bool {
+        pendingApprovals.contains { $0.origin != .client }
+    }
+
     // MARK: - Commands
 
     /// Dispatches a command without waiting for it to finish.
@@ -96,9 +112,11 @@ public final class ChatSession {
         case .sendMessage(let text, let attachments):
             await sendMessage(text: text, attachments: attachments)
         case .stopGeneration:
-            let task = generationTask
-            task?.cancel()
-            await task?.value
+            await stopGeneration()
+        case .detach:
+            await detach()
+        case .resumeIfNeeded:
+            await resumeIfNeeded()
         case .regenerate:
             guard !isGenerating, let index = conversation.items.lastIndex(where: { $0.message?.role == .user }) else { return }
             truncate(after: index)
@@ -132,9 +150,113 @@ public final class ChatSession {
         }
     }
 
+    // MARK: - Background runs
+
+    /// Stops the response on this device and, for a background run, on the server too.
+    private func stopGeneration() async {
+        let runID = conversation.activeRunID
+        let task = generationTask
+        task?.cancel()
+        await task?.value
+        guard let runID else { return }
+        if let resumable {
+            do {
+                try await resumable.cancel(runID: runID)
+            } catch {
+                log.error("Cancelling background run failed: \(ChatError.wrap(error).diagnosticMessage)")
+            }
+        }
+        // A detached run has no local task, so settle what it left here.
+        if conversation.activeRunID != nil {
+            clearActiveRun()
+            settleInterruptedRun()
+        }
+        await persist()
+    }
+
+    /// Stops listening to a background run without stopping it, so `resumeIfNeeded` can pick it up.
+    private func detach() async {
+        guard isGenerating, conversation.activeRunID != nil, resumable != nil, let task = generationTask else { return }
+        detachRequested = true
+        task.cancel()
+        await task.value
+        await persist()
+    }
+
+    /// Re-attaches to the conversation's background run, if one is still in progress.
+    ///
+    /// Already-applied events are skipped using `lastEventSequence`, so text is never duplicated.
+    /// A run the server no longer knows about is cleared without showing an error.
+    public func resumeIfNeeded() async {
+        guard !isGenerating, let runID = conversation.activeRunID, let resumable else { return }
+        // The run is paused on the server until every server-side approval is answered.
+        guard !hasPendingServerApprovals else { return }
+        let afterSequence = conversation.lastEventSequence
+        await runGeneration {
+            await self.runLoop(resumingTools: false, resume: ResumePoint(runID: runID, afterSequence: afterSequence, transport: resumable))
+        }
+    }
+
+    /// Replaces the conversation with a newer copy, for example one a server sync wrote to the store.
+    /// Ignored while generating. The composer draft is kept.
+    public func sync(from updated: ChatConversation) {
+        guard updated.id == conversation.id, !isGenerating, updated != conversation else { return }
+        if updated.items != conversation.items || updated.previousResponseID != conversation.previousResponseID {
+            statefulCursor = nil
+        }
+        conversation = updated
+        notifyChange()
+    }
+
+    private func clearActiveRun() {
+        conversation.activeRunID = nil
+        conversation.lastEventSequence = nil
+    }
+
+    /// Marks what an abandoned run left behind as incomplete and closes its open tool calls.
+    private func settleInterruptedRun() {
+        let accumulator = ResponseAccumulator(startIndex: interruptedRunStartIndex(), model: configuration.model)
+        finalizeResponse(accumulator, outcome: .cancelled)
+        for (offset, item) in conversation.items.enumerated() {
+            if case .toolCall(var call) = item, call.origin != .client, call.approval == .pending {
+                call.approval = .declined
+                conversation.items[offset] = .toolCall(call)
+            }
+        }
+        closeUnansweredToolCalls(stopped: true)
+    }
+
+    /// A detached run is superseded by a new request: stop it on the server and settle what it left.
+    private func abandonDetachedRun() async {
+        guard let runID = conversation.activeRunID else { return }
+        clearActiveRun()
+        settleInterruptedRun()
+        guard let resumable else { return }
+        do {
+            try await resumable.cancel(runID: runID)
+        } catch {
+            log.error("Cancelling superseded background run failed: \(ChatError.wrap(error).diagnosticMessage)")
+        }
+    }
+
+    /// The server no longer has the run. Prefer a newer stored copy; otherwise keep what arrived.
+    private func recoverExpiredRun(_ runID: String) async {
+        log.info("Background run is no longer available; clearing it")
+        clearActiveRun()
+        if let store, let stored = try? await store.loadConversation(id: conversation.id), stored.activeRunID != runID {
+            if stored.items != conversation.items { statefulCursor = nil }
+            conversation = stored
+            conversation.activeRunID = nil
+            conversation.lastEventSequence = nil
+            return
+        }
+        settleInterruptedRun()
+    }
+
     private func sendMessage(text: String, attachments: [ChatAttachment]) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isGenerating, !trimmed.isEmpty || !attachments.isEmpty else { return }
+        await abandonDetachedRun()
         // A new message implicitly declines anything still waiting for approval.
         closeUnansweredToolCalls(stopped: false)
         var parts: [MessagePart] = attachments.map { attachment in
@@ -167,14 +289,20 @@ public final class ChatSession {
             call.approval = .declined
         }
         conversation.items[index] = .toolCall(call)
+        var decided: [String] = [call.callID]
         // "Always allow" also covers other pending calls to the same tool.
         if decision == .allowAlways {
             for (offset, item) in conversation.items.enumerated() {
                 if case .toolCall(var other) = item, other.approval == .pending, other.name == call.name {
                     other.approval = .allowedAlways
                     conversation.items[offset] = .toolCall(other)
+                    decided.append(other.callID)
                 }
             }
+        }
+        if call.origin != .client, let runID = conversation.activeRunID, let resumable {
+            await forwardRemoteApprovals(decided, decision: decision, runID: runID, transport: resumable)
+            return
         }
         if pendingApprovals.isEmpty {
             await generate(resumingTools: true)
@@ -183,36 +311,99 @@ public final class ChatSession {
         }
     }
 
+    /// Sends decisions for server-side tool calls, then re-attaches once nothing is left to decide.
+    private func forwardRemoteApprovals(_ callIDs: [String], decision: ApprovalDecision, runID: String, transport: any ResumableChatTransport) async {
+        await persist()
+        let remoteIDs = Set(conversation.items.compactMap { item -> String? in
+            guard let call = item.toolCall, call.origin != .client, callIDs.contains(call.callID) else { return nil }
+            return call.callID
+        })
+        do {
+            for callID in callIDs where remoteIDs.contains(callID) {
+                try await transport.resolveApproval(runID: runID, callID: callID, decision: decision)
+            }
+        } catch {
+            let chatError = ChatError.wrap(error)
+            log.error("Forwarding approval failed: \(chatError.diagnosticMessage)")
+            // Put the calls back so the person can answer again.
+            for (offset, item) in conversation.items.enumerated() {
+                if case .toolCall(var call) = item, remoteIDs.contains(call.callID) {
+                    call.approval = .pending
+                    conversation.items[offset] = .toolCall(call)
+                }
+            }
+            lastError = chatError
+            await persist()
+            return
+        }
+        if pendingApprovals.isEmpty {
+            await resumeIfNeeded()
+        }
+    }
+
     // MARK: - Generation loop
 
     private func generate(resumingTools: Bool) async {
         guard !isGenerating else { return }
+        await abandonDetachedRun()
+        await runGeneration { await self.runLoop(resumingTools: resumingTools, resume: nil) }
+    }
+
+    private func runGeneration(_ body: @escaping @MainActor () async -> Void) async {
         isGenerating = true
         lastError = nil
-        let task = Task { await self.runLoop(resumingTools: resumingTools) }
+        detachRequested = false
+        let task = Task { await body() }
         generationTask = task
         await task.value
         if generationTask == task { generationTask = nil }
+        detachRequested = false
         isGenerating = false
         await persist()
     }
 
+    /// Where a resumed background run picks up.
+    private struct ResumePoint {
+        let runID: String
+        let afterSequence: Int?
+        let transport: any ResumableChatTransport
+    }
+
     private enum ResponseOutcome {
         case completed(toolCalls: [ToolCallItem])
+        /// Stopped by the person.
         case cancelled
+        /// This device stopped listening; the background run continues on the server.
+        case detached
+        /// The connection dropped during a background run, which may still be running.
+        case disconnected(ChatError)
+        /// The server no longer has the background run being resumed.
+        case runExpired(runID: String)
         case failed(ChatError)
     }
 
-    private func runLoop(resumingTools: Bool) async {
+    private func runLoop(resumingTools: Bool, resume: ResumePoint?) async {
         var iterations = 0
         if resumingTools {
             await executeReadyToolCalls()
             iterations = 1
         }
+        var resumePoint = resume
         while !Task.isCancelled {
-            switch await streamResponse() {
+            let outcome = await streamResponse(resuming: resumePoint)
+            resumePoint = nil
+            switch outcome {
             case .cancelled:
                 closeUnansweredToolCalls(stopped: true)
+                return
+            case .detached:
+                return
+            case .disconnected(let error):
+                log.error("Background run stream dropped: \(error.diagnosticMessage)")
+                lastError = error
+                return
+            case .runExpired(let runID):
+                await recoverExpiredRun(runID)
                 return
             case .failed(let error):
                 log.error("Response failed: \(error.diagnosticMessage)")
@@ -220,7 +411,9 @@ public final class ChatSession {
                 closeUnansweredToolCalls(stopped: true)
                 return
             case .completed(let calls):
-                let clientCalls = calls.filter { $0.origin == .client }
+                // Calls the server already answered never run here.
+                let answered = Set(conversation.items.compactMap { $0.toolResult?.callID })
+                let clientCalls = calls.filter { $0.origin == .client && !answered.contains($0.callID) }
                 guard !clientCalls.isEmpty else { return }
                 iterations += 1
                 guard iterations <= max(configuration.maxToolIterations, 1) else {
@@ -240,22 +433,51 @@ public final class ChatSession {
         closeUnansweredToolCalls(stopped: true)
     }
 
-    private func streamResponse() async -> ResponseOutcome {
-        let request = buildRequest()
-        let startIndex = conversation.items.count
-        var accumulator = ResponseAccumulator(startIndex: startIndex, model: configuration.model)
+    private func streamResponse(resuming resume: ResumePoint?) async -> ResponseOutcome {
+        let stream: AsyncThrowingStream<ChatStreamEvent, any Error>
+        var accumulator: ResponseAccumulator
+        if let resume {
+            // Items the run produced before this device stopped listening are continued, not repeated.
+            accumulator = ResponseAccumulator(startIndex: interruptedRunStartIndex(), model: configuration.model)
+            accumulator.responseID = resume.runID
+            stream = resume.transport.resume(runID: resume.runID, afterSequence: resume.afterSequence)
+        } else {
+            var request = buildRequest()
+            request.background = tracksBackgroundRuns
+            accumulator = ResponseAccumulator(startIndex: conversation.items.count, model: configuration.model)
+            stream = transport.send(request)
+        }
         var outcome: ResponseOutcome
         do {
-            for try await event in transport.send(request) {
+            for try await event in stream {
+                let runID = conversation.activeRunID
                 apply(event, to: &accumulator)
+                // Save a new run ID right away, so quitting the app mid-response can still re-attach.
+                if conversation.activeRunID != runID {
+                    await persist()
+                }
             }
-            outcome = Task.isCancelled ? .cancelled : .completed(toolCalls: accumulator.completedCalls)
+            outcome = Task.isCancelled ? interruption() : .completed(toolCalls: [])
         } catch {
             let chatError = ChatError.wrap(error)
-            outcome = (chatError.kind == .cancelled || Task.isCancelled) ? .cancelled : .failed(chatError)
+            if chatError.kind == .cancelled || Task.isCancelled {
+                outcome = interruption()
+            } else if let resume, chatError.kind == .notFound {
+                outcome = .runExpired(runID: resume.runID)
+            } else if conversation.activeRunID != nil, resumable != nil, [.offline, .network, .timeout].contains(chatError.kind) {
+                outcome = .disconnected(chatError)
+            } else {
+                outcome = .failed(chatError)
+            }
         }
-        finalizeResponse(accumulator, outcome: outcome)
-        if case .completed = outcome {
+        switch outcome {
+        case .detached, .disconnected, .runExpired:
+            // The run may still be going; leave its items open so resuming continues them.
+            return outcome
+        case .completed:
+            finalizeResponse(accumulator, outcome: outcome)
+            let start = min(accumulator.startIndex, conversation.items.count)
+            outcome = .completed(toolCalls: conversation.items[start...].compactMap(\.toolCall))
             if let responseID = accumulator.responseID {
                 conversation.previousResponseID = responseID
                 statefulCursor = conversation.items.count
@@ -263,9 +485,20 @@ public final class ChatSession {
                 statefulCursor = nil
                 conversation.previousResponseID = nil
             }
+            if !hasPendingServerApprovals {
+                clearActiveRun()
+            }
+        case .cancelled, .failed:
+            finalizeResponse(accumulator, outcome: outcome)
+            clearActiveRun()
         }
         conversation.updatedAt = Date()
         return outcome
+    }
+
+    /// Why the local stream stopped early: a detach keeps the background run, anything else stops it.
+    private func interruption() -> ResponseOutcome {
+        detachRequested && conversation.activeRunID != nil ? .detached : .cancelled
     }
 
     private struct ResponseAccumulator {
@@ -274,7 +507,6 @@ public final class ChatSession {
         var responseID: String?
         var usage: TokenUsage?
         var finishReason: FinishReason?
-        var completedCalls: [ToolCallItem] = []
     }
 
     private func apply(_ event: ChatStreamEvent, to accumulator: inout ResponseAccumulator) {
@@ -282,6 +514,15 @@ public final class ChatSession {
         case .responseStarted(let responseID, let model):
             if let responseID { accumulator.responseID = responseID }
             if let model { accumulator.model = model }
+            if tracksBackgroundRuns, let responseID, conversation.activeRunID != responseID {
+                conversation.activeRunID = responseID
+                conversation.lastEventSequence = nil
+            }
+
+        case .sequence(let sequence):
+            if conversation.activeRunID != nil {
+                conversation.lastEventSequence = max(conversation.lastEventSequence ?? sequence, sequence)
+            }
 
         case .textDelta(let itemID, let delta):
             updateMessage(itemID, model: accumulator.model) { $0.appendText(delta) }
@@ -319,18 +560,38 @@ public final class ChatSession {
             }
 
         case .toolCallCompleted(var call):
-            call.status = .completed
-            call.approval = .notRequired
-            if call.origin == .client, let capability = capabilities.capability(forTool: call.name) {
-                call.capabilityID = capability.id
-                call.approvalSummary = capability.approvalSummary(toolName: call.name, argumentsJSON: call.argumentsJSON)
+            let existingIndex = index(ofItem: call.id)
+            if call.origin == .client {
+                call.status = .completed
+                // Client calls get their approval from local policy once the response completes.
+                call.approval = .notRequired
+                if let capability = capabilities.capability(forTool: call.name) {
+                    call.capabilityID = capability.id
+                    call.approvalSummary = capability.approvalSummary(toolName: call.name, argumentsJSON: call.argumentsJSON)
+                }
+            } else {
+                // Server calls keep their status and any pending approval the server asked for,
+                // unless this device already answered it.
+                if call.status == .inProgress { call.status = .completed }
+                if let existingIndex, case .toolCall(let existing) = conversation.items[existingIndex],
+                   call.approval == .pending, existing.approval != .pending, existing.approval != .notRequired {
+                    call.approval = existing.approval
+                }
             }
-            if let index = index(ofItem: call.id) {
-                conversation.items[index] = .toolCall(call)
+            if let existingIndex {
+                conversation.items[existingIndex] = .toolCall(call)
             } else {
                 conversation.items.append(.toolCall(call))
             }
-            accumulator.completedCalls.append(call)
+
+        case .toolResult(let result):
+            if let index = index(ofItem: result.id) {
+                conversation.items[index] = .toolResult(result)
+            } else if let index = conversation.items.lastIndex(where: { $0.toolResult?.callID == result.callID }) {
+                conversation.items[index] = .toolResult(result)
+            } else {
+                conversation.items.append(.toolResult(result))
+            }
 
         case .citation(let itemID, let citation):
             updateMessage(itemID, model: accumulator.model) { $0.parts.append(.citation(citation)) }
@@ -375,7 +636,7 @@ public final class ChatSession {
         let interrupted: Bool
         switch outcome {
         case .completed: interrupted = false
-        case .cancelled, .failed: interrupted = true
+        case .cancelled, .failed, .detached, .disconnected, .runExpired: interrupted = true
         }
         var kept: [ChatItem] = []
         var lastMessageOffset: Int?
@@ -506,6 +767,33 @@ public final class ChatSession {
 
     private func index(ofItem id: String) -> Int? {
         conversation.items.lastIndex { $0.id == id }
+    }
+
+    /// Index after the latest request's inputs: the last user message or client tool result.
+    private func runStartIndex() -> Int {
+        let clientCallIDs = Set(conversation.items.compactMap { item -> String? in
+            guard let call = item.toolCall, call.origin == .client else { return nil }
+            return call.callID
+        })
+        let lastInput = conversation.items.lastIndex { item in
+            if item.message?.role == .user { return true }
+            if let result = item.toolResult { return clientCallIDs.contains(result.callID) }
+            return false
+        }
+        return lastInput.map { $0 + 1 } ?? 0
+    }
+
+    /// Start of the items an interrupted run left open, including any still marked in progress.
+    private func interruptedRunStartIndex() -> Int {
+        let firstOpen = conversation.items.firstIndex { item in
+            switch item {
+            case .message(let message): return message.status == .inProgress
+            case .reasoning(let reasoning): return reasoning.status == .inProgress
+            case .toolCall(let call): return call.status == .inProgress
+            case .toolResult, .artifact: return false
+            }
+        }
+        return min(runStartIndex(), firstOpen ?? Int.max)
     }
 
     private func truncate(after index: Int) {

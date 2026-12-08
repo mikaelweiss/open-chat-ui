@@ -15,6 +15,11 @@ public struct ChatConversation: Sendable, Hashable, Codable, Identifiable {
     public var reasoningEffort: ReasoningEffort?
     /// Last provider response ID, used only with stateful history.
     public var previousResponseID: String?
+    /// Server-side background run still producing this conversation's latest response.
+    /// Set while a resumable run is in flight so the app can re-attach after a relaunch.
+    public var activeRunID: String?
+    /// Last stream event sequence number applied from `activeRunID`, used to resume without duplicates.
+    public var lastEventSequence: Int?
 
     public init(
         id: UUID = UUID(),
@@ -28,7 +33,9 @@ public struct ChatConversation: Sendable, Hashable, Codable, Identifiable {
         isIncognito: Bool = false,
         modelID: String? = nil,
         reasoningEffort: ReasoningEffort? = nil,
-        previousResponseID: String? = nil
+        previousResponseID: String? = nil,
+        activeRunID: String? = nil,
+        lastEventSequence: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -42,6 +49,8 @@ public struct ChatConversation: Sendable, Hashable, Codable, Identifiable {
         self.modelID = modelID
         self.reasoningEffort = reasoningEffort
         self.previousResponseID = previousResponseID
+        self.activeRunID = activeRunID
+        self.lastEventSequence = lastEventSequence
     }
 
     public static let untitled = "New chat"

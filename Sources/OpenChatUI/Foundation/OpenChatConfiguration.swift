@@ -185,7 +185,8 @@ public struct OpenChatConfiguration {
             baseInstructions: baseInstructions,
             skills: skills,
             reasoningEffort: effort,
-            historyMode: endpoint.historyMode
+            historyMode: endpoint.historyMode,
+            backgroundRuns: endpoint.backgroundRuns
         )
         return ChatSession(
             conversation: conversation,

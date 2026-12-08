@@ -82,6 +82,7 @@ public struct ChatWorkspaceView: View {
     }
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.customChatTheme) private var inheritedTheme
     @Environment(\.isOpenChatEnvironmentAdaptive) private var isInheritedAdaptive
 
@@ -132,6 +133,24 @@ public struct ChatWorkspaceView: View {
                 await workspace.perform(.newSession())
             }
             initialSessionID = workspace.activeSession.map { ObjectIdentifier($0) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active:
+                // The first load already happened in `.task`; later activations pick up outside changes.
+                guard hasLoaded else { return }
+                Task { await workspace.refresh() }
+            case .background:
+                Task { await workspace.detachActiveSession() }
+            default:
+                break
+            }
+        }
+        .onChange(of: workspace.selectedConversationID) { _, id in
+            // Opening a chat from outside the shell, such as a push notification tap, shows it.
+            guard id != nil else { return }
+            selectedTab = .chats
+            closeSidebar()
         }
         .openChatEnvironment(configuration)
     }

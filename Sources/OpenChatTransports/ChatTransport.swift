@@ -37,6 +37,9 @@ public struct ChatRequest: Sendable, Hashable {
     public var maxOutputTokens: Int?
     /// Whether the provider may store the response. Defaults to `false` for stateless privacy.
     public var store: Bool
+    /// Runs the response as a server-side background run that keeps going if the app disconnects.
+    /// Requires the provider to store the response, so transports that support it also send `store: true`.
+    public var background: Bool
     public var metadata: [String: String]
 
     public init(
@@ -51,6 +54,7 @@ public struct ChatRequest: Sendable, Hashable {
         temperature: Double? = nil,
         maxOutputTokens: Int? = nil,
         store: Bool = false,
+        background: Bool = false,
         metadata: [String: String] = [:]
     ) {
         self.model = model
@@ -64,6 +68,7 @@ public struct ChatRequest: Sendable, Hashable {
         self.temperature = temperature
         self.maxOutputTokens = maxOutputTokens
         self.store = store
+        self.background = background
         self.metadata = metadata
     }
 }
@@ -73,6 +78,25 @@ public struct ChatRequest: Sendable, Hashable {
 /// Streams finish by throwing a `ChatError` on failure; they never surface raw transport errors.
 public protocol ChatTransport: Sendable {
     func send(_ request: ChatRequest) -> AsyncThrowingStream<ChatStreamEvent, any Error>
+}
+
+/// A transport whose responses can run in the background on the server and be re-attached later,
+/// for example after the app was suspended or relaunched.
+///
+/// `runID` is the provider's response ID, delivered as `ChatStreamEvent.responseStarted`.
+public protocol ResumableChatTransport: ChatTransport {
+    /// Streams the run's events again. With `afterSequence`, only events after that sequence number arrive.
+    func resume(runID: String, afterSequence: Int?) -> AsyncThrowingStream<ChatStreamEvent, any Error>
+    /// Asks the server to stop the run.
+    func cancel(runID: String) async throws
+    /// Forwards a decision about a tool call that waits for approval on the server.
+    func resolveApproval(runID: String, callID: String, decision: ApprovalDecision) async throws
+}
+
+extension ResumableChatTransport {
+    public func resolveApproval(runID: String, callID: String, decision: ApprovalDecision) async throws {
+        throw ChatError(.unsupportedEndpoint, diagnostic: "This transport can't forward approvals for server-side tool calls")
+    }
 }
 
 extension AsyncThrowingStream where Element == ChatStreamEvent, Failure == any Error {

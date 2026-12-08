@@ -12,6 +12,10 @@ public struct ChatEndpoint: Sendable {
     public var model: String
     public var historyMode: HistoryMode
     public var extraHeaders: [String: String]
+    /// Runs responses as server-side background runs that survive the app being suspended or closed,
+    /// and re-attaches to them later. Needs an Open Responses server that supports `background: true`
+    /// with stored responses, such as your own proxy. Off by default.
+    public var backgroundRuns: Bool
 
     public init(
         providerID: String,
@@ -21,7 +25,8 @@ public struct ChatEndpoint: Sendable {
         auth: ChatAuth,
         model: String,
         historyMode: HistoryMode = .stateless,
-        extraHeaders: [String: String] = [:]
+        extraHeaders: [String: String] = [:],
+        backgroundRuns: Bool = false
     ) {
         self.providerID = providerID
         self.displayName = displayName
@@ -31,6 +36,7 @@ public struct ChatEndpoint: Sendable {
         self.model = model
         self.historyMode = historyMode
         self.extraHeaders = extraHeaders
+        self.backgroundRuns = backgroundRuns
     }
 
     private static func url(_ string: String) -> URL {
@@ -119,7 +125,8 @@ public struct ChatEndpoint: Sendable {
     }
 
     /// Your own backend or any OpenAI-compatible server. Opt into `.auto` to fall back on 404 or 405.
-    public static func proxy(baseURL: URL, wireFormat: WireFormat = .openResponses, auth: ChatAuth, model: String) -> ChatEndpoint {
-        ChatEndpoint(providerID: "proxy", displayName: "Custom server", baseURL: baseURL, wireFormat: wireFormat, auth: auth, model: model)
+    /// Set `backgroundRuns` when the server keeps responses running after the app disconnects.
+    public static func proxy(baseURL: URL, wireFormat: WireFormat = .openResponses, auth: ChatAuth, model: String, backgroundRuns: Bool = false) -> ChatEndpoint {
+        ChatEndpoint(providerID: "proxy", displayName: "Custom server", baseURL: baseURL, wireFormat: wireFormat, auth: auth, model: model, backgroundRuns: backgroundRuns)
     }
 }

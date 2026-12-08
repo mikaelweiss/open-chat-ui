@@ -1,0 +1,1 @@
+Added `SQLiteConversationStore` with accent-insensitive full-text search, and opt-in background runs (`ChatEndpoint.backgroundRuns`) that keep responses going on your server when the app leaves the foreground, re-attach when it returns, and open from push notifications with `ChatWorkspace.openConversation(id:)`.

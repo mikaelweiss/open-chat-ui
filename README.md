@@ -112,6 +112,53 @@ let config = OpenChatConfiguration(
 )
 ```
 
+### Saving Chats and Background Runs
+
+**Bring your own key.** Keep history on the device with the built-in SQLite store. Chats are saved in one file in Application Support, search ignores case and accents, and Incognito chats are never written:
+
+```swift
+let config = OpenChatConfiguration(
+    endpoint: .openAI(auth: .keychain(service: "com.myapp", account: "openai"), model: "gpt-5"),
+    store: try SQLiteConversationStore(url: SQLiteConversationStore.defaultURL())
+)
+```
+
+Use `SQLiteConversationStore.inMemory()` for previews and tests.
+
+**Your own account server.** Turn on `backgroundRuns` so a response keeps running on your server when people leave the app:
+
+```swift
+let config = OpenChatConfiguration(
+    endpoint: .proxy(
+        baseURL: URL(string: "https://api.myapp.com/v1")!,
+        auth: .bearerToken { try await AppAuth.shared.accessToken() },
+        model: "assistant",
+        backgroundRuns: true
+    ),
+    store: try SQLiteConversationStore(url: SQLiteConversationStore.defaultURL())
+)
+```
+
+With `backgroundRuns: true`:
+
+- Each request sends `"background": true` and `"store": true`. The run ID is saved with the chat as soon as the response starts, so even a force-quit right after sending can pick it back up.
+- When the app moves to the background, `ChatWorkspaceView` and `ChatView` stop listening without stopping the run. When the app comes back, they re-attach and continue from the last event they received, so nothing is repeated.
+- Stop cancels the run on the server.
+- Your server needs `POST /responses` with `background: true`, `GET /responses/{id}?stream=true&starting_after={n}`, and `POST /responses/{id}/cancel`.
+- Tool calls your server asks people to approve are forwarded with `ResumableChatTransport.resolveApproval(runID:callID:decision:)`. The built-in transports don't implement it, so supply your own `ResumableChatTransport` if your server uses server-side approvals.
+
+To open a finished chat when someone taps a push notification, pass its ID to the workspace. It leaves Incognito, selects the chat, marks it read, and re-attaches if the run is still going:
+
+```swift
+func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    let info = response.notification.request.content.userInfo
+    guard let id = (info["conversation_id"] as? String).flatMap(UUID.init(uuidString:)) else { return }
+    await workspace.openConversation(id: id)
+}
+```
+
+If you build your own shell instead of `ChatWorkspaceView`, call `workspace.refresh()` when the app becomes active and `workspace.detachActiveSession()` when it moves to the background.
+
 ### Adding Your Own Capability
 
 Conform to `ChatCapability` (in `OpenChatCore`) and register a SwiftUI renderer in `CapabilityViewRegistry`. Its JSON Schema tool definition is injected into model requests automatically—only when the capability is enabled.
@@ -147,7 +194,7 @@ Import only what your app uses—privacy-gated Apple frameworks stay isolated in
 | :--- | :---: | :--- |
 | `OpenChatModels` | L0 | Canonical items, stream events, capability payloads, theme tokens, `ChatError` |
 | `OpenChatTransports` | L1 | `OpenResponsesTransport`, `ChatCompletionsTransport`, `AutoTransport`, `AuthProvider`, 16 presets |
-| `OpenChatCore` | L1 | Command-driven `ChatSession` & `ChatWorkspace`, tool/approval loop, Markdown AST, `ConversationStore` |
+| `OpenChatCore` | L1 | Command-driven `ChatSession` & `ChatWorkspace`, tool/approval loop, background-run resume, Markdown AST, `ConversationStore` + `SQLiteConversationStore` |
 | `OpenChatProviders` | L2 | Direct native `AnthropicMessagesTransport` (`/v1/messages`) & `GeminiTransport` |
 | `OpenChatWeatherKit` | L2 | Optional Apple `WeatherKit` adapter |
 | `OpenChatUI` | L3 | `ChatView`, `ChatWorkspaceView`, Liquid Glass chrome, inline Camera & Photos drawers, Markdown & Code |

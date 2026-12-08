@@ -7,10 +7,43 @@ import OpenChatModels
 /// ignores a conversation whose `isIncognito` is `true`.
 public protocol ConversationStore: Sendable {
     func loadConversations() async throws -> [ChatConversation]
+    /// One conversation, or `nil` if it doesn't exist. Never returns an Incognito conversation.
+    func loadConversation(id: UUID) async throws -> ChatConversation?
+    /// Conversations whose title or message text matches `query`, newest first.
+    func searchConversations(query: String) async throws -> [ChatConversation]
     func save(_ conversation: ChatConversation) async throws
     func deleteConversation(id: UUID) async throws
     func loadProjects() async throws -> [ChatProject]
     func saveProjects(_ projects: [ChatProject]) async throws
+}
+
+extension ConversationStore {
+    /// Default: loads everything and picks one. Stores with an index should override it.
+    public func loadConversation(id: UUID) async throws -> ChatConversation? {
+        try await loadConversations().first { $0.id == id && !$0.isIncognito }
+    }
+
+    /// Default: case- and diacritic-insensitive substring search over everything loaded.
+    public func searchConversations(query: String) async throws -> [ChatConversation] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return [] }
+        return ConversationSearch.matches(needle, in: try await loadConversations().filter { !$0.isIncognito })
+    }
+}
+
+/// In-memory conversation search shared by the workspace and the default store implementation.
+enum ConversationSearch {
+    static func matches(_ query: String, in conversations: [ChatConversation]) -> [ChatConversation] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return [] }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        return conversations
+            .filter { conversation in
+                conversation.title.range(of: needle, options: options) != nil
+                    || conversation.messages.contains { $0.text.range(of: needle, options: options) != nil }
+            }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
 }
 
 /// Keeps everything in memory. Useful for previews, tests, and apps without history.

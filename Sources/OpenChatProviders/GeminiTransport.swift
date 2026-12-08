@@ -100,6 +100,7 @@ public struct GeminiTransport: ChatTransport {
             }
         }
 
+        let serverCallIDs = request.items.serverToolCallIDs
         for item in request.items {
             switch item {
             case .message(let message):
@@ -118,7 +119,7 @@ public struct GeminiTransport: ChatTransport {
                     pendingSignature = signature
                 }
             case .toolCall(let call):
-                if call.origin == .server { continue }
+                if call.origin.isServerSide { continue }
                 let args: JSONValue
                 if let parsed = call.arguments, case .object = parsed {
                     args = parsed
@@ -127,6 +128,7 @@ public struct GeminiTransport: ChatTransport {
                 }
                 append("model", [["functionCall": ["name": .string(call.name), "args": args]]])
             case .toolResult(let result):
+                if serverCallIDs.contains(result.callID) { continue }
                 append("user", [["functionResponse": ["name": .string(result.name), "response": ["content": .string(result.output)]]]])
             case .artifact:
                 continue

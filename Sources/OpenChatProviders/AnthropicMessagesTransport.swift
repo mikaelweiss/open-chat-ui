@@ -87,6 +87,7 @@ public struct AnthropicMessagesTransport: ChatTransport {
             }
         }
 
+        let serverCallIDs = request.items.serverToolCallIDs
         for item in request.items {
             switch item {
             case .message(let message):
@@ -110,7 +111,7 @@ public struct AnthropicMessagesTransport: ChatTransport {
                     append("assistant", [["type": "thinking", "thinking": .string(reasoning.content), "signature": .string(blob)]])
                 }
             case .toolCall(let call):
-                if call.origin == .server { continue }
+                if call.origin.isServerSide { continue }
                 let input: JSONValue
                 if let parsed = call.arguments, case .object = parsed {
                     input = parsed
@@ -119,6 +120,7 @@ public struct AnthropicMessagesTransport: ChatTransport {
                 }
                 append("assistant", [["type": "tool_use", "id": .string(call.callID), "name": .string(call.name), "input": input]])
             case .toolResult(let result):
+                if serverCallIDs.contains(result.callID) { continue }
                 var block: [String: JSONValue] = [
                     "type": "tool_result",
                     "tool_use_id": .string(result.callID),
