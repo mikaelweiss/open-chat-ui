@@ -1,1 +1,1 @@
-Removed the default starburst logo from the empty chat state so it shows the time-of-day greeting on its own unless a custom brand mark is configured.
+Replaced the default starburst brand mark with the `leaf` SF Symbol (customizable to any SF Symbol, asset, or `.none`).

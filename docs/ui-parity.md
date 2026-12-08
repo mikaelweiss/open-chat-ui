@@ -6,7 +6,7 @@ Screen-by-screen visual and interaction contract for `OpenChatUI` (iOS 26+ Liqui
 
 | Surface | Requirement | Copy / Visual Notes | Status |
 | :--- | :--- | :--- | :---: |
-| **Empty State** | Centered warm serif greeting (`.title2`, `.serif`) with no default logo; optional custom host mark via `OpenChatBrandConfig.mark` | Time-of-day default (`"Good morning."`, `"Good afternoon."`, `"Good evening."`), customizable | Verified |
+| **Empty State** | Centered brand mark (`leaf` SF Symbol by default, customizable to any SF Symbol, image asset, or `.none`) + warm serif greeting (`.title2`, `.serif`) | Time-of-day default (`"Good morning."`, `"Good afternoon."`, `"Good evening."`), customizable | Verified |
 | **Top Bar (Empty)** | Left circular glass Menu (two uneven horizontal bars), right circular glass Incognito (ghost) | Grouped in `GlassEffectContainer` | Verified |
 | **Top Bar (Incognito)** | Left Menu circle, centered `"Incognito"`, right circular glass `×` | Inline muted privacy notice below first reply; bottom tab bar stays visible after the first turn | Verified |
 | **Top Bar (Active)** | Left Menu circle, right merged glass capsule (`New chat` or `Activity` when artifacts exist + `…`) | Soft canvas gradient behind the bar so the thread fades out under the glass; scroll-to-bottom floating glass `↓` circle above composer when scrolled up | Verified |

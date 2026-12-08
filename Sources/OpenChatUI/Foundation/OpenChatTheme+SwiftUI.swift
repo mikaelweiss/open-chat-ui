@@ -249,8 +249,7 @@ public struct OpenChatBrandMark: View {
             EmptyView()
         case .symbol(let name):
             Image(systemName: name)
-                .resizable()
-                .scaledToFit()
+                .font(.system(size: size * 0.82, weight: .regular))
                 .foregroundStyle(theme.accentColor)
         case .asset(let name):
             Image(name)

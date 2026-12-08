@@ -17,10 +17,11 @@ struct BrandConfigurationTests {
         #expect(brand.mark == source)
     }
 
-    @Test("Default and blank brand mark names show no logo")
+    @Test("Default brand mark is leaf and blank names show no logo")
     func defaultMark() {
-        #expect(OpenChatBrandConfig().mark == .none)
+        #expect(OpenChatBrandConfig().mark == .symbol("leaf"))
         #expect(OpenChatBrandMarkSource(storedName: "  ") == .none)
+        #expect(OpenChatBrandMarkSource(storedName: "none") == .none)
         #expect(OpenChatBrandMarkSource(storedName: "leaf") == .symbol("leaf"))
     }
 

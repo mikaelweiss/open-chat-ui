@@ -72,7 +72,11 @@ struct AssistantScreen: View {
                 auth: .bearerToken { try await AppAuth.shared.accessToken() },
                 model: "anthropic/claude-opus-4.5"
             ),
-            brand: OpenChatBrandConfig(appName: "MyApp", assistantName: "Assistant"),
+            brand: OpenChatBrandConfig(
+                appName: "MyApp",
+                assistantName: "Assistant",
+                brandMarkImageName: "leaf" // SF Symbol, "asset:MyLogo", or "" for greeting only
+            ),
             capabilities: capabilities,
             registry: registry
         )

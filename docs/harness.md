@@ -8,7 +8,7 @@ Pass `--scenario <name>` when launching the Simulator app (`simctl launch ... --
 
 | Scenario | What It Displays |
 | :--- | :--- |
-| `empty` | Empty `ChatWorkspaceView` state: serif greeting, top glass Menu & Incognito buttons, floating glass composer, bottom 4-tab bar |
+| `empty` | Empty `ChatWorkspaceView` state: `leaf` brand mark, serif greeting, top glass Menu & Incognito buttons, floating glass composer, bottom 4-tab bar |
 | `incognito` | Incognito mode with `"Incognito"` header, `×` close button, first turn starting at the top, action bar (`Copy`, `Read Aloud`, `Regenerate`), inline privacy notice, and bottom 4-tab bar |
 | `active-thread` | Multi-turn conversation with collapsible Reasoning summary, Markdown table, syntax-highlighted Swift code block, LaTeX math, and action bar |
 | `camera-drawer` | Focused composer card with the inline bottom Camera drawer open (drag pill, `×`, `···`, bottom shutter button) |
