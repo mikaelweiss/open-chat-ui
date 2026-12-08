@@ -26,6 +26,8 @@ final class HarnessModel {
 
     private(set) var scenario: HarnessScenario
     private(set) var liveConnection: LiveConnection?
+    /// Optional `--appearance light|dark` override. `nil` follows the system setting.
+    var appearanceOverride: ColorScheme?
     /// Changes whenever the root should be rebuilt from scratch.
     private(set) var buildID = UUID()
     var activeSheet: Sheet?
@@ -34,9 +36,28 @@ final class HarnessModel {
     /// Set when the person picks a tab from Incognito, so the shell opens on that tab.
     var tabAfterIncognito: WorkspaceTab = .chats
 
-    init(scenario: HarnessScenario) {
+    init(scenario: HarnessScenario, appearanceOverride: ColorScheme? = HarnessModel.appearanceFromLaunchArguments()) {
         self.scenario = scenario
+        self.appearanceOverride = appearanceOverride
         activeSheet = scenario == .live ? .live : nil
+    }
+
+    static func appearanceFromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> ColorScheme? {
+        for (index, argument) in arguments.enumerated() {
+            let value: String?
+            if argument == "--appearance", arguments.indices.contains(index + 1) {
+                value = arguments[index + 1]
+            } else if argument.hasPrefix("--appearance=") {
+                value = String(argument.dropFirst("--appearance=".count))
+            } else {
+                value = nil
+            }
+            if let normalized = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+                if normalized == "light" { return .light }
+                if normalized == "dark" { return .dark }
+            }
+        }
+        return nil
     }
 
     func switchTo(_ scenario: HarnessScenario) {
@@ -67,11 +88,16 @@ final class HarnessModel {
 struct HarnessRootView: View {
     let model: HarnessModel
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var build: HarnessBuild?
+
+    private var theme: ChatTheme {
+        ScenarioFactory.brand.theme(for: colorScheme)
+    }
 
     var body: some View {
         ZStack {
-            Color(chatColor: ScenarioFactory.brand.darkTheme.colors.canvas).ignoresSafeArea()
+            theme.canvasColor.ignoresSafeArea()
             if let build {
                 HarnessScenarioView(build: build, model: model)
                     .id(model.buildID)
@@ -94,13 +120,15 @@ struct HarnessRootView: View {
             switch sheet {
             case .settings:
                 HarnessSettingsSheet(model: model)
+                    .preferredColorScheme(model.appearanceOverride)
             case .live:
                 NavigationStack {
                     LiveSettingsSheet(model: model)
                 }
+                .preferredColorScheme(model.appearanceOverride)
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(model.appearanceOverride)
     }
 }
 

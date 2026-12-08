@@ -102,8 +102,9 @@ struct LiveSettingsSheet: View {
     @State private var readAloudVoiceID = ""
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
-    private var theme: ChatTheme { ScenarioFactory.brand.darkTheme }
+    private var theme: ChatTheme { ScenarioFactory.brand.theme(for: colorScheme) }
 
     var body: some View {
         Form {
@@ -203,7 +204,6 @@ struct LiveSettingsSheet: View {
             modelID = newValue.defaultModel
         }
         .tint(theme.accentColor)
-        .preferredColorScheme(.dark)
     }
 
     // MARK: Validation

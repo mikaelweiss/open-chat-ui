@@ -6,8 +6,9 @@ struct HarnessSettingsSheet: View {
     let model: HarnessModel
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
-    private var theme: ChatTheme { ScenarioFactory.brand.darkTheme }
+    private var theme: ChatTheme { ScenarioFactory.brand.theme(for: colorScheme) }
 
     var body: some View {
         NavigationStack {
@@ -74,7 +75,6 @@ struct HarnessSettingsSheet: View {
             }
         }
         .tint(theme.accentColor)
-        .preferredColorScheme(.dark)
         .presentationDetents([.medium, .large])
     }
 }

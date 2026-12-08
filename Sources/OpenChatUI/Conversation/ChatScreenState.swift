@@ -104,18 +104,19 @@ final class ChatScreenState {
 
 /// The `CapabilityViewContext` handed to registered capability views inside a `ChatView`.
 @MainActor
+@Observable
 final class ChatCapabilityContext: CapabilityViewContext {
     private weak var session: ChatSession?
     private let screen: ChatScreenState
     private let cardStateStore: any CardStateStoring
-    let theme: ChatTheme
+    var theme: ChatTheme
     let brand: OpenChatBrandConfig
 
     init(session: ChatSession, screen: ChatScreenState, configuration: OpenChatConfiguration) {
         self.session = session
         self.screen = screen
         self.cardStateStore = configuration.cardStateStore
-        self.theme = configuration.theme
+        self.theme = configuration.theme ?? configuration.brand.darkTheme
         self.brand = configuration.brand
     }
 

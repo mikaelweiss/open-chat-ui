@@ -90,6 +90,28 @@ struct AssistantScreen: View {
 }
 ```
 
+### Theming
+
+By default (`theme: nil`), `OpenChatUI` follows the system Light/Dark appearance using `brand.lightTheme` and `brand.darkTheme`. Customize either palette on `OpenChatBrandConfig`, or pass an explicit `theme` to `OpenChatConfiguration` to pin a single appearance:
+
+```swift
+var dark = ChatTheme.defaultDark
+dark.colors.accent = .hex("#3B82F6")
+
+var light = ChatTheme.defaultLight
+light.colors.accent = .hex("#2563EB")
+
+let config = OpenChatConfiguration(
+    endpoint: endpoint,
+    brand: OpenChatBrandConfig(
+        appName: "MyApp",
+        darkTheme: dark,
+        lightTheme: light
+    )
+    // Pass `theme: dark` to pin dark mode regardless of system appearance.
+)
+```
+
 ### Adding Your Own Capability
 
 Conform to `ChatCapability` (in `OpenChatCore`) and register a SwiftUI renderer in `CapabilityViewRegistry`. Its JSON Schema tool definition is injected into model requests automatically—only when the capability is enabled.

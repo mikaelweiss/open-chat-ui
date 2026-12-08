@@ -48,7 +48,6 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UIUserInterfaceStyle: Dark
         NSCameraUsageDescription: Take photos to attach to your messages.
         NSMicrophoneUsageDescription: Dictate messages and talk in voice mode.
         NSSpeechRecognitionUsageDescription: Turn what you say into text for your messages.

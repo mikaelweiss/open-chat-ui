@@ -84,7 +84,13 @@ public struct ChatWorkspaceView: View {
         _selectedTab = State(initialValue: initialTab)
     }
 
-    private var theme: ChatTheme { configuration.theme }
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.customChatTheme) private var inheritedTheme
+    @Environment(\.isOpenChatEnvironmentAdaptive) private var isInheritedAdaptive
+
+    private var theme: ChatTheme {
+        configuration.resolvedTheme(for: colorScheme, inherited: inheritedTheme, isAdaptive: isInheritedAdaptive)
+    }
 
     public var body: some View {
         ZStack(alignment: .leading) {

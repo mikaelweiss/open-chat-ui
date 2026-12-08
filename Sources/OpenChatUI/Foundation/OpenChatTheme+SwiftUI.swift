@@ -178,6 +178,11 @@ public enum OpenChatBrandMarkSource: Sendable, Hashable {
 }
 
 extension OpenChatBrandConfig {
+    /// Selects `lightTheme` or `darkTheme` to match the system color scheme.
+    public func theme(for colorScheme: ColorScheme) -> ChatTheme {
+        colorScheme == .light ? lightTheme : darkTheme
+    }
+
     /// Optional brand mark shown on the empty state when configured by the host app. Defaults to `.none`.
     public var mark: OpenChatBrandMarkSource {
         get { OpenChatBrandMarkSource(storedName: brandMarkImageName) }

@@ -1,7 +1,11 @@
 import SwiftUI
 
 private struct ChatThemeKey: EnvironmentKey {
-    static let defaultValue = ChatTheme.defaultDark
+    static let defaultValue: ChatTheme? = nil
+}
+
+private struct OpenChatAdaptiveEnvironmentKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 private struct ChatBrandKey: EnvironmentKey {
@@ -15,8 +19,17 @@ private struct CapabilityViewRegistryKey: EnvironmentKey {
 extension EnvironmentValues {
     /// Theme tokens every OpenChatUI view reads colors, fonts, and radii from.
     public var chatTheme: ChatTheme {
-        get { self[ChatThemeKey.self] }
+        get { self[ChatThemeKey.self] ?? .defaultDark }
         set { self[ChatThemeKey.self] = newValue }
+    }
+
+    var customChatTheme: ChatTheme? {
+        self[ChatThemeKey.self]
+    }
+
+    var isOpenChatEnvironmentAdaptive: Bool {
+        get { self[OpenChatAdaptiveEnvironmentKey.self] }
+        set { self[OpenChatAdaptiveEnvironmentKey.self] = newValue }
     }
 
     public var chatBrand: OpenChatBrandConfig {
@@ -31,19 +44,51 @@ extension EnvironmentValues {
     }
 }
 
+private struct OpenChatEnvironmentModifier: ViewModifier {
+    let explicitTheme: ChatTheme?
+    let brand: OpenChatBrandConfig
+    let registry: CapabilityViewRegistry?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.customChatTheme) private var inheritedTheme
+    @Environment(\.isOpenChatEnvironmentAdaptive) private var isInheritedAdaptive
+
+    private var usesAdaptiveTheme: Bool {
+        explicitTheme == nil && (inheritedTheme == nil || isInheritedAdaptive)
+    }
+
+    private var resolvedTheme: ChatTheme {
+        if let explicitTheme { return explicitTheme }
+        if let inheritedTheme, !isInheritedAdaptive { return inheritedTheme }
+        return brand.theme(for: colorScheme)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.chatTheme, resolvedTheme)
+            .environment(\.isOpenChatEnvironmentAdaptive, usesAdaptiveTheme)
+            .environment(\.chatBrand, brand)
+            .environment(\.capabilityViewRegistry, registry)
+            .tint(resolvedTheme.accentColor)
+            .preferredColorScheme(explicitTheme?.colorScheme)
+    }
+}
+
 extension View {
     /// Applies a theme, brand, and registry to a subtree, including the matching system appearance.
     public func openChatEnvironment(theme: ChatTheme, brand: OpenChatBrandConfig, registry: CapabilityViewRegistry?) -> some View {
-        environment(\.chatTheme, theme)
-            .environment(\.chatBrand, brand)
-            .environment(\.capabilityViewRegistry, registry)
-            .tint(theme.accentColor)
-            .preferredColorScheme(theme.colorScheme)
+        modifier(OpenChatEnvironmentModifier(explicitTheme: theme, brand: brand, registry: registry))
     }
 
     /// Applies the environment from a full configuration.
+    /// When `configuration.theme` is `nil`, the theme automatically follows the system color scheme
+    /// using `configuration.brand.lightTheme` and `configuration.brand.darkTheme`.
     @MainActor
     public func openChatEnvironment(_ configuration: OpenChatConfiguration) -> some View {
-        openChatEnvironment(theme: configuration.theme, brand: configuration.brand, registry: configuration.registry)
+        modifier(OpenChatEnvironmentModifier(
+            explicitTheme: configuration.theme,
+            brand: configuration.brand,
+            registry: configuration.registry
+        ))
     }
 }

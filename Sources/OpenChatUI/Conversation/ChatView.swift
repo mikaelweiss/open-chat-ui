@@ -16,8 +16,17 @@ public struct ChatView: View {
     @State private var greetingDate = Date()
     @State private var pendingArtifact: ArtifactItem?
 
-    @Environment(\.chatTheme) private var theme
-    @Environment(\.chatBrand) private var brand
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.customChatTheme) private var inheritedTheme
+    @Environment(\.isOpenChatEnvironmentAdaptive) private var isInheritedAdaptive
+
+    private var theme: ChatTheme {
+        configuration.resolvedTheme(for: colorScheme, inherited: inheritedTheme, isAdaptive: isInheritedAdaptive)
+    }
+
+    private var brand: OpenChatBrandConfig {
+        configuration.brand
+    }
 
     /// - Parameters:
     ///   - shellChrome: Supplied by `ChatWorkspaceView`. Standalone embeds pass `nil`.
@@ -102,8 +111,15 @@ public struct ChatView: View {
                 screen.find.update([])
             }
         }
+        .onAppear {
+            context.theme = theme
+        }
+        .onChange(of: theme) { _, newTheme in
+            context.theme = newTheme
+        }
         .animation(.snappy, value: screen.isFindActive)
         .animation(.snappy, value: showsShellBottomBar)
+        .openChatEnvironment(configuration)
     }
 
     // MARK: Empty state

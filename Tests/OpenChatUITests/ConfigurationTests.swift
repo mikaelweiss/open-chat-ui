@@ -58,6 +58,46 @@ struct BrandConfigurationTests {
         #expect(ChatTheme.defaultDark.prefersDarkAppearance)
         #expect(!ChatTheme.defaultLight.prefersDarkAppearance)
     }
+
+    @Test("Brand resolves light and dark themes from the system color scheme")
+    func brandResolvesColorScheme() {
+        var customDark = ChatTheme.defaultDark
+        customDark.colors.accent = .hex("#3B82F6")
+        var customLight = ChatTheme.defaultLight
+        customLight.colors.accent = .hex("#2563EB")
+
+        let brand = OpenChatBrandConfig(darkTheme: customDark, lightTheme: customLight)
+        #expect(brand.theme(for: .dark) == customDark)
+        #expect(brand.theme(for: .light) == customLight)
+    }
+
+    @Test("Configuration follows system appearance when theme is nil and pins it when explicitly set")
+    @MainActor
+    func configurationThemeResolution() {
+        let endpoint = ChatEndpoint.openAI(auth: .apiKey("test"), model: "test-model")
+        var customDark = ChatTheme.defaultDark
+        customDark.colors.accent = .hex("#3B82F6")
+        var customLight = ChatTheme.defaultLight
+        customLight.colors.accent = .hex("#2563EB")
+        var pinned = ChatTheme.defaultDark
+        pinned.colors.accent = .hex("#10B981")
+
+        let brand = OpenChatBrandConfig(darkTheme: customDark, lightTheme: customLight)
+
+        let adaptive = OpenChatConfiguration(endpoint: endpoint, brand: brand)
+        #expect(adaptive.theme == nil)
+        #expect(adaptive.resolvedTheme(for: .dark) == customDark)
+        #expect(adaptive.resolvedTheme(for: .light) == customLight)
+        // Host `.environment(\.chatTheme, ...)` overrides adaptive mode, whereas inherited adaptive values still follow colorScheme.
+        #expect(adaptive.resolvedTheme(for: .light, inherited: pinned, isAdaptive: false) == pinned)
+        #expect(adaptive.resolvedTheme(for: .light, inherited: customDark, isAdaptive: true) == customLight)
+
+        let explicit = OpenChatConfiguration(endpoint: endpoint, brand: brand, theme: pinned)
+        #expect(explicit.theme == pinned)
+        #expect(explicit.resolvedTheme(for: .dark) == pinned)
+        #expect(explicit.resolvedTheme(for: .light) == pinned)
+        #expect(explicit.resolvedTheme(for: .light, inherited: customLight, isAdaptive: false) == pinned)
+    }
 }
 
 private struct PolicyCapability: ChatCapability {

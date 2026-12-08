@@ -73,7 +73,8 @@ public struct OpenChatConfiguration {
     /// Overrides the transport built from `endpoint`, for example a `MockTransport` in previews.
     public var transport: (any ChatTransport)?
     public var brand: OpenChatBrandConfig
-    public var theme: ChatTheme
+    /// Explicit theme override. Leave `nil` to follow system Light/Dark mode using `brand.lightTheme` and `brand.darkTheme`.
+    public var theme: ChatTheme?
     public var capabilities: [any ChatCapability]
     public var registry: CapabilityViewRegistry
     /// `nil` keeps conversations in memory only.
@@ -119,7 +120,7 @@ public struct OpenChatConfiguration {
         self.endpoint = endpoint
         self.transport = transport
         self.brand = brand
-        self.theme = theme ?? brand.darkTheme
+        self.theme = theme
         self.capabilities = capabilities
         self.registry = registry
         self.store = store
@@ -134,6 +135,19 @@ public struct OpenChatConfiguration {
         self.cardStateStore = cardStateStore ?? InMemoryCardStateStore()
         self.onOpenSettings = onOpenSettings
         self.onAddCustomConnector = onAddCustomConnector
+    }
+
+    /// Resolves the active theme for the given system color scheme.
+    /// Returns the explicit `theme` override when set, otherwise `brand.lightTheme` or `brand.darkTheme`.
+    public func resolvedTheme(for colorScheme: ColorScheme) -> ChatTheme {
+        theme ?? brand.theme(for: colorScheme)
+    }
+
+    /// Resolves the active theme while respecting a host-applied `.environment(\.chatTheme, ...)` override.
+    func resolvedTheme(for colorScheme: ColorScheme, inherited: ChatTheme?, isAdaptive: Bool) -> ChatTheme {
+        if let theme { return theme }
+        if let inherited, !isAdaptive { return inherited }
+        return brand.theme(for: colorScheme)
     }
 
     /// Models shown in the picker, falling back to the endpoint's model.
