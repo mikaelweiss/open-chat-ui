@@ -143,10 +143,10 @@ extension ChatTypographyTokens.Design {
 
 // MARK: - Brand mark
 
-/// What the brand mark shows. Stored in `OpenChatBrandConfig.brandMarkImageName` so the config stays `Codable`.
+/// What the optional brand mark shows. Stored in `OpenChatBrandConfig.brandMarkImageName` so the config stays `Codable`.
 public enum OpenChatBrandMarkSource: Sendable, Hashable {
-    /// The built-in radial starburst drawn in the theme accent color.
-    case starburst
+    /// No brand mark; the empty state shows only the greeting.
+    case none
     /// An SF Symbol, tinted with the theme accent color.
     case symbol(String)
     /// An image asset from the host app's bundle, drawn as is.
@@ -155,11 +155,10 @@ public enum OpenChatBrandMarkSource: Sendable, Hashable {
     private static let symbolPrefix = "symbol:"
     private static let assetPrefix = "asset:"
 
-    /// `""`, `"starburst"`, and the model layer's default `"sparkle"` all mean the built-in mark.
     public init(storedName: String) {
         let name = storedName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty || name == "starburst" || name == "sparkle" {
-            self = .starburst
+        if name.isEmpty || name == "none" {
+            self = .none
         } else if name.hasPrefix(Self.assetPrefix) {
             self = .asset(String(name.dropFirst(Self.assetPrefix.count)))
         } else if name.hasPrefix(Self.symbolPrefix) {
@@ -171,7 +170,7 @@ public enum OpenChatBrandMarkSource: Sendable, Hashable {
 
     public var storedName: String {
         switch self {
-        case .starburst: return "starburst"
+        case .none: return ""
         case .symbol(let name): return Self.symbolPrefix + name
         case .asset(let name): return Self.assetPrefix + name
         }
@@ -179,7 +178,7 @@ public enum OpenChatBrandMarkSource: Sendable, Hashable {
 }
 
 extension OpenChatBrandConfig {
-    /// The brand mark shown on the empty state and as the streaming indicator.
+    /// Optional brand mark shown on the empty state when configured by the host app. Defaults to `.none`.
     public var mark: OpenChatBrandMarkSource {
         get { OpenChatBrandMarkSource(storedName: brandMarkImageName) }
         set { brandMarkImageName = newValue.storedName }
@@ -208,42 +207,15 @@ public enum OpenChatGreeting {
         switch hour {
         case 5..<12: return "Good morning."
         case 12..<17: return "Good afternoon."
-        case 17..<22: return "Good evening."
-        default: return "It's a late-night jam session."
+        default: return "Good evening."
         }
     }
 }
 
-/// An original radial starburst: alternating long and short rounded rays around a small open center.
-public struct StarburstShape: Shape {
-    public var rayCount: Int
-
-    public init(rayCount: Int = 12) {
-        self.rayCount = max(rayCount, 3)
-    }
-
-    public func path(in rect: CGRect) -> Path {
-        let radius = min(rect.width, rect.height) / 2
-        let center = CGPoint(x: rect.midX, y: rect.midY)
-        var path = Path()
-        for index in 0..<rayCount {
-            let isLong = index.isMultiple(of: 2)
-            let outer = radius * (isLong ? 1 : 0.74)
-            let inner = radius * 0.16
-            let width = radius * (isLong ? 0.15 : 0.13)
-            let ray = CGRect(x: -width / 2, y: inner, width: width, height: outer - inner)
-            let angle = (Double(index) / Double(rayCount)) * 2 * .pi
-            let transform = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: angle)
-            path.addPath(Path(roundedRect: ray, cornerRadius: width / 2).applying(transform))
-        }
-        return path
-    }
-}
-
-/// The brand mark: the built-in starburst, an SF Symbol, or a host asset, per `OpenChatBrandConfig.mark`.
+/// Optional brand mark: an SF Symbol or host image asset when `OpenChatBrandConfig.mark` is set.
 public struct OpenChatBrandMark: View {
     public var size: CGFloat
-    /// Slowly rotates the mark, used while a reply is starting.
+    /// Gently pulses the mark when used as a streaming indicator.
     public var isAnimating: Bool
 
     @Environment(\.chatTheme) private var theme
@@ -255,24 +227,26 @@ public struct OpenChatBrandMark: View {
     }
 
     public var body: some View {
-        Group {
-            if isAnimating {
-                TimelineView(.animation) { context in
-                    let degrees = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) * 90
-                    mark.rotationEffect(.degrees(degrees))
+        if brand.mark != .none {
+            Group {
+                if isAnimating {
+                    TimelineView(.animation) { context in
+                        let phase = (sin(context.date.timeIntervalSinceReferenceDate * 3) + 1) / 2
+                        mark.opacity(0.45 + 0.55 * phase)
+                    }
+                } else {
+                    mark
                 }
-            } else {
-                mark
             }
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
     }
 
     @ViewBuilder private var mark: some View {
         switch brand.mark {
-        case .starburst:
-            StarburstShape().fill(theme.accentColor)
+        case .none:
+            EmptyView()
         case .symbol(let name):
             Image(systemName: name)
                 .resizable()

@@ -205,7 +205,7 @@ public struct ChatTheme: Sendable, Hashable, Codable {
 public struct OpenChatBrandConfig: Sendable, Hashable, Codable {
     public var appName: String
     public var assistantName: String
-    /// SF Symbol or asset name for the brand mark on the empty state.
+    /// Optional SF Symbol or asset name for a custom brand mark on the empty state. Empty means text greeting only.
     public var brandMarkImageName: String
     public var greeting: String
     public var composerPlaceholder: String
@@ -217,7 +217,7 @@ public struct OpenChatBrandConfig: Sendable, Hashable, Codable {
     public init(
         appName: String = "Open Chat",
         assistantName: String = "Assistant",
-        brandMarkImageName: String = "sparkle",
+        brandMarkImageName: String = "",
         greeting: String = "How can I help you today?",
         composerPlaceholder: String = "Ask anything",
         incognitoNotice: String = "Incognito chats aren't saved to your history.",

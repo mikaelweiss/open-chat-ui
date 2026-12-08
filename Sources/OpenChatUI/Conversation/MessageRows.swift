@@ -534,13 +534,27 @@ struct ArtifactFallbackCard: View {
     }
 }
 
-/// Small rotating brand mark while a reply starts.
+/// Subtle pulsing indicator while a reply starts (or the host's custom brand mark when set).
 struct PendingReplyIndicator: View {
+    @Environment(\.chatTheme) private var theme
+    @Environment(\.chatBrand) private var brand
+
     var body: some View {
-        OpenChatBrandMark(size: 18, isAnimating: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 4)
-            .accessibilityLabel("Waiting for a reply")
+        Group {
+            if brand.mark == .none {
+                TimelineView(.animation) { context in
+                    let phase = (sin(context.date.timeIntervalSinceReferenceDate * 3.5) + 1) / 2
+                    Circle()
+                        .fill(theme.secondaryTextColor.opacity(0.35 + 0.55 * phase))
+                        .frame(width: 10, height: 10)
+                }
+            } else {
+                OpenChatBrandMark(size: 18, isAnimating: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
+        .accessibilityLabel("Waiting for a reply")
     }
 }
 

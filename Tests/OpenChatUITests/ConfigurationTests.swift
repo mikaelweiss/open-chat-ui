@@ -6,7 +6,7 @@ import Testing
 @Suite("Brand configuration")
 struct BrandConfigurationTests {
     @Test("Brand mark sources round-trip through the stored name", arguments: [
-        OpenChatBrandMarkSource.starburst,
+        OpenChatBrandMarkSource.none,
         .symbol("sparkle"),
         .symbol("leaf"),
         .asset("Logo")
@@ -17,10 +17,10 @@ struct BrandConfigurationTests {
         #expect(brand.mark == source)
     }
 
-    @Test("The model layer's default mark and blank names mean the built-in starburst")
+    @Test("Default and blank brand mark names show no logo")
     func defaultMark() {
-        #expect(OpenChatBrandConfig().mark == .starburst)
-        #expect(OpenChatBrandMarkSource(storedName: "  ") == .starburst)
+        #expect(OpenChatBrandConfig().mark == .none)
+        #expect(OpenChatBrandMarkSource(storedName: "  ") == .none)
         #expect(OpenChatBrandMarkSource(storedName: "leaf") == .symbol("leaf"))
     }
 
@@ -29,8 +29,12 @@ struct BrandConfigurationTests {
         let brand = OpenChatBrandConfig(assistantName: "Juniper")
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
-        let lateNight = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 1)))
-        #expect(brand.resolvedGreeting(at: lateNight, calendar: calendar) == "It's a late-night jam session.")
+        let morning = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 9)))
+        let afternoon = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 14)))
+        let evening = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 20)))
+        #expect(brand.resolvedGreeting(at: morning, calendar: calendar) == "Good morning.")
+        #expect(brand.resolvedGreeting(at: afternoon, calendar: calendar) == "Good afternoon.")
+        #expect(brand.resolvedGreeting(at: evening, calendar: calendar) == "Good evening.")
         #expect(brand.resolvedComposerPlaceholder == "Ask Juniper")
         #expect(brand.resolvedIncognitoNotice == "Incognito sessions stay out of your history, memory, and search.")
     }

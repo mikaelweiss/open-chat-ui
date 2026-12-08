@@ -110,7 +110,9 @@ public struct ChatView: View {
 
     private var emptyState: some View {
         VStack(spacing: 18) {
-            OpenChatBrandMark(size: 44)
+            if brand.mark != .none {
+                OpenChatBrandMark(size: 44)
+            }
             Text(brand.resolvedGreeting(at: greetingDate))
                 .font(theme.greetingFont)
                 .foregroundStyle(theme.primaryTextColor)
