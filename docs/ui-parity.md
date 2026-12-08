@@ -26,4 +26,4 @@ Screen-by-screen visual and interaction contract for `OpenChatUI` (iOS 26+ Liqui
 | **Activity Sheet** | Lists all Artifacts & Files in session with preview and `"Download N files"` CTA | Triggered from header capsule | Verified |
 | **Sidebar (`ChatWorkspaceView`)** | Serif brand title, collapsible `Pinned` (Projects + chats), `Recents` (swipe/context actions), bottom docked `[Settings]` `[Search pill]` `[white New Chat circle]` | Opt-in shell feature | Verified |
 | **Projects (`ChatWorkspaceView`)** | Pinned & All projects, Archived filter, `+ New project`, Project detail (`Instructions`, `Files`, `Memory`, scoped `Recents`) | Opt-in shell feature | Verified |
-| **Bottom Tab Bar** | Optional 4 icons directly on the canvas (Chats, Projects, Code/Sessions, Artifacts); only the selected tab sits in a dark `56×38pt` capsule (`elevatedSurface`) | Opt-in shell feature; also shown in Incognito | Verified |
+| **Bottom Tab Bar** | Optional 3 icons directly on the canvas (Chats, Projects, Artifacts); only the selected tab sits in a `56×38pt` capsule (`elevatedSurface`) | Opt-in shell feature; also shown in Incognito | Verified |

@@ -15,7 +15,7 @@ public struct WorkspaceShellOptions: OptionSet, Sendable, Hashable {
     public static let incognito = WorkspaceShellOptions(rawValue: 1 << 1)
     /// Projects hub and project assignment.
     public static let projects = WorkspaceShellOptions(rawValue: 1 << 2)
-    /// Bottom bar with Chats, Projects, Sessions, and Artifacts.
+    /// Bottom bar with Chats, Projects, and Artifacts.
     public static let bottomBar = WorkspaceShellOptions(rawValue: 1 << 3)
 
     public static let full: WorkspaceShellOptions = [.sidebar, .incognito, .projects, .bottomBar]
@@ -24,7 +24,6 @@ public struct WorkspaceShellOptions: OptionSet, Sendable, Hashable {
 public enum WorkspaceTab: String, Sendable, Hashable, CaseIterable, Identifiable {
     case chats
     case projects
-    case sessions
     case artifacts
 
     public var id: String { rawValue }
@@ -33,7 +32,6 @@ public enum WorkspaceTab: String, Sendable, Hashable, CaseIterable, Identifiable
         switch self {
         case .chats: return "Chats"
         case .projects: return "Projects"
-        case .sessions: return "Sessions"
         case .artifacts: return "Artifacts"
         }
     }
@@ -42,7 +40,6 @@ public enum WorkspaceTab: String, Sendable, Hashable, CaseIterable, Identifiable
         switch self {
         case .chats: return "bubble.left.and.bubble.right"
         case .projects: return "folder"
-        case .sessions: return "clock.arrow.circlepath"
         case .artifacts: return "square.on.square"
         }
     }
@@ -168,12 +165,6 @@ public struct ChatWorkspaceView: View {
                     selectedTab = .chats
                 }
             }
-        case .sessions:
-            tabPage {
-                SessionsListView(workspace: workspace) {
-                    selectedTab = .chats
-                }
-            }
         case .artifacts:
             tabPage {
                 ArtifactsLibraryView(workspace: workspace) {
@@ -224,7 +215,7 @@ public struct ChatWorkspaceView: View {
     }
 }
 
-/// Four icons on the canvas: Chats, Projects, Sessions, Artifacts. Only the selected tab sits in a pill.
+/// Three icons on the canvas: Chats, Projects, Artifacts. Only the selected tab sits in a pill.
 public struct WorkspaceBottomBar: View {
     @Binding var selection: WorkspaceTab
     let showsProjects: Bool
@@ -271,52 +262,6 @@ public struct WorkspaceBottomBar: View {
         .padding(.bottom, 6)
         .background(theme.canvasColor, ignoresSafeAreaEdges: .bottom)
         .animation(.snappy(duration: 0.2), value: selection)
-    }
-}
-
-/// Every saved chat, newest first.
-struct SessionsListView: View {
-    let workspace: ChatWorkspace
-    let onOpen: () -> Void
-
-    @Environment(\.chatTheme) private var theme
-
-    private var conversations: [ChatConversation] {
-        workspace.conversations.sorted { $0.updatedAt > $1.updatedAt }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Sessions")
-                    .font(theme.headlineFont)
-                    .foregroundStyle(theme.primaryTextColor)
-                    .padding(.horizontal, 4)
-                if conversations.isEmpty {
-                    SheetSection {
-                        SheetRow(title: "No chats yet.")
-                    }
-                } else {
-                    SheetSection {
-                        ForEach(Array(conversations.enumerated()), id: \.element.id) { index, conversation in
-                            if index > 0 { SheetDivider() }
-                            Button {
-                                workspace.send(.selectSession(conversation.id))
-                                onOpen()
-                            } label: {
-                                SheetRow(
-                                    systemImage: conversation.isPinned ? "pin" : "bubble.left",
-                                    title: conversation.title,
-                                    subtitle: conversation.updatedAt.formatted(.relative(presentation: .named))
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            .padding(16)
-        }
     }
 }
 
