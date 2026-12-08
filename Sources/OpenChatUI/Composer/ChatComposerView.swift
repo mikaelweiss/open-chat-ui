@@ -1,0 +1,396 @@
+import Foundation
+import SwiftUI
+
+/// Floating glass composer. Idle it is one pill; focused, with text, attachments, skills, or an open
+/// drawer it expands into a card with a model pill and Send/Stop.
+struct ChatComposerView: View {
+    @Bindable var session: ChatSession
+    @Bindable var screen: ChatScreenState
+    let configuration: OpenChatConfiguration
+    let canUseProjects: Bool
+
+    @Environment(\.chatTheme) private var theme
+    @Environment(\.chatBrand) private var brand
+    @FocusState private var isTextFocused: Bool
+    @State private var isTranscribing = false
+    @Namespace private var glassNamespace
+
+    private var voice: (any VoiceInteractionProvider)? { configuration.registry.voice }
+    private var isRecording: Bool { voice?.isRecording ?? false }
+    private var enabledSkills: [ChatSkill] { session.configuration.skills.filter(\.isEnabled) }
+
+    private var hasContent: Bool {
+        !session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !screen.draftAttachments.isEmpty
+    }
+
+    private var isExpanded: Bool {
+        isTextFocused || screen.isComposerFocusRequested || !session.draft.isEmpty || !screen.draftAttachments.isEmpty
+            || screen.drawer != nil || !enabledSkills.isEmpty || isRecording || isTranscribing
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            GlassEffectContainer(spacing: 10) {
+                Group {
+                    if isExpanded {
+                        expandedCard
+                    } else {
+                        idlePill
+                    }
+                }
+                .glassEffect(.regular, in: .rect(cornerRadius: theme.radii.composer))
+                .glassEffectID("composer", in: glassNamespace)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, screen.drawer == nil ? 8 : 0)
+
+            if let drawer = screen.drawer {
+                drawerView(drawer)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.28), value: isExpanded)
+        .animation(.snappy(duration: 0.28), value: screen.drawer)
+        .onChange(of: isTextFocused) { _, focused in
+            screen.isComposerFocused = focused
+            if focused {
+                screen.drawer = nil
+            } else {
+                screen.isComposerFocusRequested = false
+            }
+        }
+    }
+
+    // MARK: Idle
+
+    private var idlePill: some View {
+        HStack(spacing: 8) {
+            plusMenu
+            Button {
+                screen.isComposerFocusRequested = true
+            } label: {
+                Text(brand.resolvedComposerPlaceholder)
+                    .font(theme.bodyFont)
+                    .foregroundStyle(theme.mutedTextColor)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(brand.resolvedComposerPlaceholder)
+            micButton
+            PrimaryCircleButton(systemImage: "waveform", accessibilityLabel: "Start voice mode") {
+                startVoiceMode()
+            }
+        }
+        .padding(6)
+    }
+
+    // MARK: Expanded
+
+    private var expandedCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !screen.draftAttachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(screen.draftAttachments) { attachment in
+                            AttachmentChip(attachment: attachment) {
+                                withAnimation(.snappy) { screen.removeAttachment(attachment.id) }
+                            }
+                        }
+                    }
+                    .padding(.top, 6)
+                    .padding(.trailing, 6)
+                }
+            }
+
+            if !enabledSkills.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(enabledSkills) { skill in
+                            SkillChip(skill: skill) {
+                                session.send(.setSkillEnabled(id: skill.id, enabled: false))
+                            }
+                        }
+                    }
+                }
+            }
+
+            TextField(brand.resolvedComposerPlaceholder, text: $session.draft, axis: .vertical)
+                .lineLimit(1...6)
+                .font(theme.bodyFont)
+                .foregroundStyle(theme.primaryTextColor)
+                .focused($isTextFocused)
+                .padding(.horizontal, 6)
+                .padding(.top, 4)
+                .task(id: screen.isComposerFocusRequested) {
+                    if screen.isComposerFocusRequested { isTextFocused = true }
+                }
+
+            HStack(spacing: 8) {
+                plusMenu
+                modelPill
+                Spacer(minLength: 0)
+                micButton
+                primaryButton
+            }
+        }
+        .padding(10)
+    }
+
+    private var modelPill: some View {
+        Button {
+            screen.activeSheet = .model
+        } label: {
+            HStack(spacing: 5) {
+                Text(modelName)
+                    .foregroundStyle(theme.primaryTextColor)
+                if let effortName {
+                    Text(effortName)
+                        .foregroundStyle(theme.secondaryTextColor)
+                }
+            }
+            .font(theme.captionFont.weight(.medium))
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(theme.hairlineColor, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Model: \(modelLabel)")
+    }
+
+    private var modelName: String {
+        let modelID = session.configuration.model
+        return configuration.model(withID: modelID)?.displayName ?? modelID
+    }
+
+    private var effortName: String? {
+        guard let effort = session.configuration.reasoningEffort, effort != .none else { return nil }
+        return effort.displayName
+    }
+
+    private var modelLabel: String {
+        [modelName, effortName].compactMap { $0 }.joined(separator: " ")
+    }
+
+    @ViewBuilder
+    private var primaryButton: some View {
+        if session.isGenerating {
+            PrimaryCircleButton(systemImage: "stop.fill", accessibilityLabel: "Stop") {
+                session.send(.stopGeneration)
+            }
+        } else if hasContent {
+            PrimaryCircleButton(systemImage: "arrow.up", accessibilityLabel: "Send") {
+                send()
+            }
+        } else {
+            PrimaryCircleButton(systemImage: "waveform", accessibilityLabel: "Start voice mode") {
+                startVoiceMode()
+            }
+        }
+    }
+
+    // MARK: Shared controls
+
+    private var plusMenu: some View {
+        ComposerPlusMenu(canUseProjects: canUseProjects) { action in
+            handle(action)
+        }
+    }
+
+    private var micButton: some View {
+        Button {
+            toggleDictation()
+        } label: {
+            Group {
+                if isTranscribing {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Image(systemName: isRecording ? "mic.fill" : "mic")
+                        .font(.system(size: 16, weight: .medium))
+                        .symbolEffect(.pulse, isActive: isRecording)
+                }
+            }
+            .foregroundStyle(isRecording ? theme.onAccentColor : theme.primaryTextColor)
+            .frame(width: 36, height: 36)
+            .background(isRecording ? theme.recordingColor : theme.hairlineColor, in: Circle())
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isTranscribing)
+        .accessibilityLabel(isRecording ? "Stop dictation" : "Dictate")
+    }
+
+    @ViewBuilder
+    private func drawerView(_ drawer: ComposerDrawer) -> some View {
+        switch drawer {
+        case .camera:
+            InlineCameraDrawer(samplePhoto: configuration.previewPhotos.first) { attachment in
+                withAnimation(.snappy) { screen.attach([attachment]) }
+            } onClose: {
+                screen.drawer = nil
+            }
+        case .photos:
+            InlinePhotosDrawer(samples: configuration.previewPhotos, initialSelectedSampleIDs: screen.initialSelectedPhotoIDs) { attachments in
+                withAnimation(.snappy) { screen.attach(attachments) }
+                screen.drawer = nil
+            } onClose: {
+                screen.drawer = nil
+            }
+            .onDisappear { screen.initialSelectedPhotoIDs = [] }
+        }
+    }
+
+    // MARK: Actions
+
+    private func handle(_ action: ComposerPlusAction) {
+        switch action {
+        case .camera:
+            isTextFocused = false
+            screen.drawer = .camera
+        case .photos:
+            isTextFocused = false
+            screen.drawer = .photos
+        case .files:
+            screen.isFileImporterPresented = true
+        case .project:
+            screen.activeSheet = .projectPicker
+        case .connectors:
+            screen.activeSheet = .connectors
+        case .skills:
+            screen.activeSheet = .skills
+        case .more:
+            screen.activeSheet = .more
+        }
+    }
+
+    private func send() {
+        guard !session.isGenerating, hasContent else { return }
+        let text = session.draft
+        let attachments = screen.draftAttachments
+        session.draft = ""
+        screen.draftAttachments = []
+        screen.drawer = nil
+        session.send(.sendMessage(text: text, attachments: attachments))
+        screen.scrollTarget = MessageThreadView.bottomID
+    }
+
+    private func toggleDictation() {
+        guard let voice else {
+            screen.show("Dictation isn't set up in this app.")
+            return
+        }
+        if voice.isRecording {
+            isTranscribing = true
+            Task {
+                let transcript = await voice.stopRecordingAndTranscribe()
+                isTranscribing = false
+                guard let transcript, !transcript.isEmpty else {
+                    screen.show("Nothing was transcribed. Try again.")
+                    return
+                }
+                session.draft = session.draft.isEmpty ? transcript : session.draft + " " + transcript
+                screen.isComposerFocusRequested = true
+            }
+        } else {
+            Task {
+                await voice.startRecording()
+                if !voice.isRecording {
+                    screen.show("Dictation couldn't start. Check microphone access in Settings.")
+                }
+            }
+        }
+    }
+
+    private func startVoiceMode() {
+        guard configuration.registry.liveVoice != nil else {
+            screen.show("Voice mode isn't set up in this app.")
+            return
+        }
+        isTextFocused = false
+        screen.activeSheet = .liveVoice
+    }
+}
+
+/// 64pt attachment thumbnail with a circular remove button.
+struct AttachmentChip: View {
+    let attachment: ChatAttachment
+    let onRemove: () -> Void
+
+    @Environment(\.chatTheme) private var theme
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Group {
+                if attachment.kind == .image {
+                    AttachmentImage(data: attachment.data)
+                } else {
+                    VStack(spacing: 4) {
+                        Image(systemName: attachment.kind == .audio ? "waveform" : "doc")
+                            .font(.system(size: 18))
+                        Text(fileExtension)
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(theme.secondaryTextColor)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.elevatedSurfaceColor)
+                }
+            }
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: theme.radii.chip, style: .continuous))
+            .accessibilityLabel(attachment.filename)
+
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(theme.primaryActionForeground)
+                    .frame(width: 20, height: 20)
+                    .background(theme.primaryActionFill, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .offset(x: 6, y: -6)
+            .accessibilityLabel("Remove \(attachment.filename)")
+        }
+    }
+
+    private var fileExtension: String {
+        let ext = (attachment.filename as NSString).pathExtension
+        return ext.isEmpty ? "File" : ext.uppercased()
+    }
+}
+
+/// `/skill-name ×` chip for a skill added to the message.
+struct SkillChip: View {
+    let skill: ChatSkill
+    let onRemove: () -> Void
+
+    @Environment(\.chatTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(SkillChip.slug(for: skill))
+                .font(theme.captionFont.weight(.medium))
+                .foregroundStyle(theme.accentColor)
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(theme.secondaryTextColor)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(skill.name)")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(theme.hairlineColor, in: Capsule())
+    }
+
+    /// "Deep Research" becomes "/deep-research".
+    static func slug(for skill: ChatSkill) -> String {
+        let words = skill.name.lowercased().split { !$0.isLetter && !$0.isNumber }
+        return "/" + (words.isEmpty ? skill.id : words.joined(separator: "-"))
+    }
+}

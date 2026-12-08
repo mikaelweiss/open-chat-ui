@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    name: Layers, Parity & Unit Tests
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run OpenChatCheck (layers & parity)
+        run: swift run --package-path Tools/OpenChatCheck openchat-check ci
+
+      - name: Run pure-logic Swift tests
+        run: swift test --filter "OpenChatModelsTests|OpenChatTransportsTests|OpenChatCoreTests|OpenChatUITests|OpenChatCardsTests|OpenChatVoiceTests"

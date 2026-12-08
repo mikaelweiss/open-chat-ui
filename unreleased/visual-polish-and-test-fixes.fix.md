@@ -1,0 +1,1 @@
+Polished the bottom tab bar, model pill, tool approval target, camera viewfinder, and LaTeX function spacing; short chats now start at the top, and Calendar one-day summaries and sandbox CSP injection are fixed.

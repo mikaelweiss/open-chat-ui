@@ -1,0 +1,321 @@
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A complete, embeddable chat screen: thread, floating glass chrome, composer, drawers, and sheets.
+///
+/// It is a thin projection over `ChatSession`. Every change to the conversation goes through
+/// `ChatSessionCommand`s; this view only keeps presentation state such as open sheets.
+public struct ChatView: View {
+    private let session: ChatSession
+    private let configuration: OpenChatConfiguration
+    private let shellChrome: ChatShellChrome?
+
+    @State private var screen: ChatScreenState
+    @State private var context: ChatCapabilityContext
+    @State private var greetingDate = Date()
+    @State private var pendingArtifact: ArtifactItem?
+
+    @Environment(\.chatTheme) private var theme
+    @Environment(\.chatBrand) private var brand
+
+    /// - Parameters:
+    ///   - shellChrome: Supplied by `ChatWorkspaceView`. Standalone embeds pass `nil`.
+    ///   - initialDraftAttachments: Attachments to place in the composer, for demos and restoration.
+    ///   - initialDrawer: Opens the camera or photos drawer on first appearance, for Harness scenarios.
+    ///   - initialSelectedPhotoIDs: `previewPhotos` IDs already selected when the photos drawer first opens.
+    public init(
+        session: ChatSession,
+        configuration: OpenChatConfiguration,
+        shellChrome: ChatShellChrome? = nil,
+        initialDraftAttachments: [ChatAttachment] = [],
+        initialDrawer: ComposerDrawer? = nil,
+        initialSelectedPhotoIDs: [String] = []
+    ) {
+        self.session = session
+        self.configuration = configuration
+        self.shellChrome = shellChrome
+        let screen = ChatScreenState(drawer: initialDrawer, draftAttachments: initialDraftAttachments, initialSelectedPhotoIDs: initialSelectedPhotoIDs)
+        _screen = State(initialValue: screen)
+        _context = State(initialValue: ChatCapabilityContext(session: session, screen: screen, configuration: configuration))
+    }
+
+    private var isEmpty: Bool {
+        session.visibleItems.isEmpty && !session.isGenerating
+    }
+
+    private var showsShellBottomBar: Bool {
+        // Incognito keeps the tab bar after the first turn, so the way out stays in view.
+        guard shellChrome?.bottomBar != nil, isEmpty || session.conversation.isIncognito else { return false }
+        return session.draft.isEmpty && screen.draftAttachments.isEmpty && screen.drawer == nil && !screen.isComposerFocused && !screen.isFindActive
+    }
+
+    public var body: some View {
+        @Bindable var screen = self.screen
+        ZStack {
+            theme.canvasColor.ignoresSafeArea()
+            if isEmpty {
+                emptyState
+            } else {
+                MessageThreadView(session: session, screen: screen, configuration: configuration, context: context)
+                    .overlay(alignment: .bottom) { scrollToBottomButton }
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ChatTopBar(session: session, screen: screen, shell: shellChrome)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            bottomStack
+        }
+        .sheet(item: $screen.activeSheet, onDismiss: { presentPendingArtifact() }) { sheet in
+            sheetContent(sheet)
+                .openChatEnvironment(configuration)
+        }
+        .openChatFullScreenCover(item: $screen.fullScreenArtifact) { artifact in
+            fullScreenArtifact(artifact)
+                .openChatEnvironment(configuration)
+        }
+        .fileImporter(isPresented: $screen.isFileImporterPresented, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            importFiles(result)
+        }
+        .alert("Rename chat", isPresented: $screen.isRenaming) {
+            TextField("Title", text: $screen.renameText)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                shellChrome?.workspace.send(.renameSession(session.conversation.id, screen.renameText))
+            }
+        }
+        .confirmationDialog("Delete this chat?", isPresented: $screen.isConfirmingDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                shellChrome?.workspace.send(.deleteSession(session.conversation.id))
+            }
+        } message: {
+            Text("This can't be undone.")
+        }
+        .onChange(of: screen.findQuery) { _, query in
+            screen.find.update(session.search(query))
+            screen.scrollTarget = screen.find.currentItemID
+        }
+        .onChange(of: screen.isFindActive) { _, isActive in
+            if !isActive {
+                screen.findQuery = ""
+                screen.find.update([])
+            }
+        }
+        .animation(.snappy, value: screen.isFindActive)
+        .animation(.snappy, value: showsShellBottomBar)
+    }
+
+    // MARK: Empty state
+
+    private var emptyState: some View {
+        VStack(spacing: 18) {
+            OpenChatBrandMark(size: 44)
+            Text(brand.resolvedGreeting(at: greetingDate))
+                .font(theme.greetingFont)
+                .foregroundStyle(theme.primaryTextColor)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onAppear { greetingDate = Date() }
+    }
+
+    // MARK: Bottom chrome
+
+    @ViewBuilder
+    private var scrollToBottomButton: some View {
+        if screen.isScrolledUp && !screen.isFindActive {
+            GlassCircleButton(systemImage: "arrow.down", size: 40, accessibilityLabel: "Scroll to bottom") {
+                screen.scrollTarget = MessageThreadView.bottomID
+            }
+            .padding(.bottom, 10)
+            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+        }
+    }
+
+    private var bottomStack: some View {
+        VStack(spacing: 10) {
+            if let notice = screen.notice {
+                NoticeBanner(message: notice) { screen.notice = nil }
+                    .padding(.horizontal, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if screen.isFindActive {
+                FindInSessionBar(screen: screen)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+            } else {
+                ChatComposerView(
+                    session: session,
+                    screen: screen,
+                    configuration: configuration,
+                    canUseProjects: canUseProjects
+                )
+            }
+            if showsShellBottomBar, let bar = shellChrome?.bottomBar {
+                bar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: screen.notice)
+    }
+
+    private var canUseProjects: Bool {
+        guard let shellChrome, shellChrome.options.contains(.projects) else { return false }
+        return !session.conversation.isIncognito
+    }
+
+    // MARK: Sheets
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: ChatSheet) -> some View {
+        switch sheet {
+        case .model:
+            ModelSelectorSheet(session: session, configuration: configuration)
+                .presentationDetents([.medium, .large])
+        case .more:
+            MoreOptionsSheet(session: session, configuration: configuration)
+                .presentationDetents([.medium, .large])
+        case .connectors:
+            ConnectorsSheet(session: session, configuration: configuration)
+                .presentationDetents([.large])
+        case .skills:
+            SkillsSheet(session: session)
+                .presentationDetents([.medium, .large])
+        case .projectPicker:
+            if let workspace = shellChrome?.workspace {
+                ProjectPickerSheet(
+                    workspace: workspace,
+                    currentProjectID: session.conversation.projectID,
+                    onSelect: { projectID in assignProject(projectID, in: workspace) }
+                )
+                .presentationDetents([.medium, .large])
+            }
+        case .outline:
+            ConversationOutlineSheet(session: session) { itemID in
+                screen.scrollTarget = itemID
+            }
+            .presentationDetents([.medium, .large])
+        case .activity:
+            ActivitySheet(artifacts: session.activityItems) { artifact in
+                pendingArtifact = artifact
+            }
+            .presentationDetents([.medium, .large])
+        case .capability(let title, let content):
+            SheetScaffold(title: title) {
+                content
+            }
+            .presentationDetents([.medium, .large])
+        case .share(let item):
+            ShareSheetContent(item: item)
+                .presentationDetents([.medium])
+        case .liveVoice:
+            if let liveVoice = configuration.registry.liveVoice {
+                liveVoice(context, { screen.activeSheet = nil })
+                    .presentationDetents([.large])
+            }
+        }
+    }
+
+    private func presentPendingArtifact() {
+        guard let artifact = pendingArtifact else { return }
+        pendingArtifact = nil
+        screen.fullScreenArtifact = artifact
+    }
+
+    @ViewBuilder
+    private func fullScreenArtifact(_ artifact: ArtifactItem) -> some View {
+        let dismiss: @MainActor () -> Void = { screen.fullScreenArtifact = nil }
+        if let view = configuration.registry.fullScreenArtifactView(for: artifact, context: context, dismiss: dismiss) {
+            view
+        } else {
+            SheetScaffold(title: artifact.title, onClose: dismiss) {
+                ArtifactFallbackCard(artifact: artifact)
+            }
+        }
+    }
+
+    /// Assigns the saved conversation to a project, or restarts an unsaved empty chat inside it.
+    private func assignProject(_ projectID: UUID?, in workspace: ChatWorkspace) {
+        let conversationID = session.conversation.id
+        if workspace.conversations.contains(where: { $0.id == conversationID }) {
+            workspace.send(.assignProject(conversationID: conversationID, projectID: projectID))
+        } else {
+            let draft = session.draft
+            Task {
+                await workspace.perform(.newSession(projectID: projectID))
+                workspace.activeSession?.draft = draft
+            }
+        }
+    }
+
+    // MARK: Files
+
+    private func importFiles(_ result: Result<[URL], any Error>) {
+        switch result {
+        case .success(let urls):
+            Task {
+                let attachments = await AttachmentLoader.load(urls)
+                if attachments.count < urls.count {
+                    screen.show("Some files couldn't be attached.")
+                }
+                screen.attach(attachments)
+            }
+        case .failure(let error):
+            OpenChatLog(category: "UI.Files").error("File import failed: \(error)")
+            screen.show("Files couldn't be opened. Try again.")
+        }
+    }
+}
+
+/// Reads picked files into attachments off the main actor.
+enum AttachmentLoader {
+    /// Files larger than this are skipped rather than loaded into memory.
+    static let maximumBytes = 25 * 1_024 * 1_024
+
+    static func load(_ urls: [URL]) async -> [ChatAttachment] {
+        await Task.detached(priority: .userInitiated) {
+            urls.compactMap(loadSync)
+        }.value
+    }
+
+    static func loadSync(_ url: URL) -> ChatAttachment? {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        let type = UTType(filenameExtension: url.pathExtension) ?? .data
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > maximumBytes {
+            return nil
+        }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let kind: ChatAttachment.Kind = type.conforms(to: .image) ? .image : (type.conforms(to: .audio) ? .audio : .file)
+        return ChatAttachment(
+            kind: kind,
+            filename: url.lastPathComponent,
+            mimeType: type.preferredMIMEType ?? "application/octet-stream",
+            data: data
+        )
+    }
+}
+
+/// System share sheet for a capability share request.
+struct ShareSheetContent: View {
+    let item: CapabilityShareItem
+
+    var body: some View {
+        #if os(iOS)
+        switch item {
+        case .text(let text): ActivityShareSheet(items: [text])
+        case .url(let url): ActivityShareSheet(items: [url])
+        }
+        #else
+        SheetScaffold(title: "Share") {
+            switch item {
+            case .text(let text): ShareLink(item: text)
+            case .url(let url): ShareLink(item: url)
+            }
+        }
+        #endif
+    }
+}

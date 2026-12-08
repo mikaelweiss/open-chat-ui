@@ -1,0 +1,319 @@
+import Foundation
+import SwiftUI
+
+/// Sliding sidebar: serif brand title, Pinned (projects and chats), Recents, and a docked bottom bar.
+struct WorkspaceSidebar: View {
+    let workspace: ChatWorkspace
+    let configuration: OpenChatConfiguration
+    let options: WorkspaceShellOptions
+    let onClose: () -> Void
+    let onOpenChat: () -> Void
+
+    @Environment(\.chatTheme) private var theme
+    @Environment(\.chatBrand) private var brand
+    @State private var searchText = ""
+    @State private var isPinnedExpanded = true
+    @State private var expandedProjects: Set<UUID> = []
+    @State private var renaming: ChatConversation?
+    @State private var renameText = ""
+    @State private var projectPickerTarget: ChatConversation?
+    @State private var deleting: ChatConversation?
+
+    private var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var pinnedChats: [ChatConversation] {
+        workspace.pinnedConversations
+    }
+
+    private var pinnedProjects: [ChatProject] {
+        options.contains(.projects) ? workspace.pinnedProjects : []
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(brand.appName)
+                .font(theme.brandTitleFont)
+                .foregroundStyle(theme.primaryTextColor)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if isSearching {
+                        searchResults
+                    } else {
+                        if !pinnedChats.isEmpty || !pinnedProjects.isEmpty {
+                            pinnedSection
+                        }
+                        recentsSection
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+
+            bottomBar
+        }
+        .frame(width: 316)
+        .frame(maxHeight: .infinity)
+        .background(theme.surfaceColor.ignoresSafeArea())
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(theme.hairlineColor)
+                .frame(width: 1)
+                .ignoresSafeArea()
+        }
+        .onChange(of: searchText) { _, query in
+            workspace.send(.searchSessions(query))
+        }
+        .alert("Rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Title", text: $renameText)
+            Button("Cancel", role: .cancel) { renaming = nil }
+            Button("Save") {
+                if let renaming { workspace.send(.renameSession(renaming.id, renameText)) }
+                renaming = nil
+            }
+        }
+        .confirmationDialog(
+            "Delete this chat?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let deleting { workspace.send(.deleteSession(deleting.id)) }
+                deleting = nil
+            }
+        } message: {
+            Text("This can't be undone.")
+        }
+        .sheet(item: $projectPickerTarget) { conversation in
+            ProjectPickerSheet(workspace: workspace, currentProjectID: conversation.projectID) { projectID in
+                workspace.send(.assignProject(conversationID: conversation.id, projectID: projectID))
+            }
+            .openChatEnvironment(configuration)
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    // MARK: Sections
+
+    private var pinnedSection: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            sectionHeader("Pinned", isExpanded: isPinnedExpanded) {
+                withAnimation(.snappy) { isPinnedExpanded.toggle() }
+            }
+            if isPinnedExpanded {
+                ForEach(pinnedProjects) { project in
+                    projectRow(project)
+                    if expandedProjects.contains(project.id) {
+                        let chats = workspace.conversations(inProject: project.id)
+                        if chats.isEmpty {
+                            Text("No chats yet")
+                                .font(theme.captionFont)
+                                .foregroundStyle(theme.mutedTextColor)
+                                .padding(.leading, 44)
+                                .padding(.vertical, 6)
+                        } else {
+                            ForEach(chats) { conversation in
+                                conversationRow(conversation)
+                                    .padding(.leading, 24)
+                            }
+                        }
+                    }
+                }
+                ForEach(pinnedChats) { conversation in
+                    conversationRow(conversation)
+                }
+            }
+        }
+        .padding(.bottom, 12)
+    }
+
+    private var recentsSection: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            sectionHeader("Recents", isExpanded: nil, action: nil)
+            if workspace.recentConversations.isEmpty {
+                Text("Your chats show up here.")
+                    .font(theme.captionFont)
+                    .foregroundStyle(theme.mutedTextColor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+            } else {
+                ForEach(workspace.recentConversations) { conversation in
+                    conversationRow(conversation)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var searchResults: some View {
+        sectionHeader("Results", isExpanded: nil, action: nil)
+        if workspace.searchResults.isEmpty {
+            Text("No chats match your search.")
+                .font(theme.captionFont)
+                .foregroundStyle(theme.mutedTextColor)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+        } else {
+            ForEach(workspace.searchResults) { conversation in
+                conversationRow(conversation)
+            }
+        }
+    }
+
+    private func sectionHeader(_ title: String, isExpanded: Bool?, action: (() -> Void)?) -> some View {
+        Button {
+            action?()
+        } label: {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(theme.captionFont.weight(.semibold))
+                if let isExpanded {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                Spacer()
+            }
+            .foregroundStyle(theme.mutedTextColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+    }
+
+    private func projectRow(_ project: ChatProject) -> some View {
+        let isExpanded = expandedProjects.contains(project.id)
+        return Button {
+            withAnimation(.snappy) {
+                if isExpanded { expandedProjects.remove(project.id) } else { expandedProjects.insert(project.id) }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "folder")
+                    .foregroundStyle(theme.secondaryTextColor)
+                    .frame(width: 22)
+                Text(project.name)
+                    .font(theme.bodyFont)
+                    .foregroundStyle(theme.primaryTextColor)
+                    .lineLimit(1)
+                Spacer()
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.mutedTextColor)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(project.name), project")
+        .accessibilityHint(isExpanded ? "Hides its chats" : "Shows its chats")
+    }
+
+    private func conversationRow(_ conversation: ChatConversation) -> some View {
+        let isSelected = workspace.selectedConversationID == conversation.id && !workspace.isIncognito
+        return Button {
+            workspace.send(.selectSession(conversation.id))
+            onOpenChat()
+        } label: {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(theme.accentColor)
+                    .frame(width: 7, height: 7)
+                    .opacity(conversation.isUnread ? 1 : 0)
+                    .accessibilityHidden(true)
+                Text(conversation.title)
+                    .font(theme.bodyFont.weight(conversation.isUnread ? .semibold : .regular))
+                    .foregroundStyle(theme.primaryTextColor)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .background(isSelected ? theme.elevatedSurfaceColor : Color.clear, in: RoundedRectangle(cornerRadius: theme.radii.chip, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(conversation.isUnread ? "\(conversation.title), unread" : conversation.title)
+        .contextMenu {
+            Button {
+                workspace.send(.togglePin(conversation.id))
+            } label: {
+                Label(conversation.isPinned ? "Unpin" : "Pin", systemImage: conversation.isPinned ? "pin.slash" : "pin")
+            }
+            Button {
+                workspace.send(.markUnread(conversation.id, !conversation.isUnread))
+            } label: {
+                Label(conversation.isUnread ? "Mark as read" : "Mark as unread", systemImage: conversation.isUnread ? "envelope.open" : "envelope.badge")
+            }
+            Button {
+                renameText = conversation.title
+                renaming = conversation
+            } label: {
+                Label("Rename", systemImage: "pencil")
+            }
+            if options.contains(.projects) {
+                Button {
+                    projectPickerTarget = conversation
+                } label: {
+                    Label(conversation.projectID == nil ? "Add to project" : "Change project", systemImage: "folder")
+                }
+            }
+            Divider()
+            Button(role: .destructive) {
+                deleting = conversation
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
+    // MARK: Bottom bar
+
+    private var bottomBar: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                if let openSettings = configuration.onOpenSettings {
+                    GlassCircleButton(systemImage: "gearshape", accessibilityLabel: "Settings") {
+                        openSettings()
+                    }
+                }
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(theme.mutedTextColor)
+                    TextField("Search", text: $searchText)
+                        .font(theme.bodyFont)
+                        .foregroundStyle(theme.primaryTextColor)
+                        .autocorrectionDisabled()
+                    if isSearching {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(theme.mutedTextColor)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .glassEffect(.regular.interactive(), in: .capsule)
+
+                PrimaryCircleButton(systemImage: "square.and.pencil", size: 44, accessibilityLabel: "New chat") {
+                    workspace.send(.newSession())
+                    onOpenChat()
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+}

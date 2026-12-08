@@ -1,0 +1,1 @@
+Added the core SwiftUI chat experience: `ChatView`, `ChatWorkspaceView`, the Liquid Glass composer with inline Camera and Photos drawers, Markdown and code rendering, tool approval cards, and the Model, More, Connectors, Skills, Project, Outline, and Activity sheets.

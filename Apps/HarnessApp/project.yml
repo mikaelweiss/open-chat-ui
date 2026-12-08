@@ -1,0 +1,108 @@
+name: HarnessApp
+options:
+  bundleIdPrefix: com.mikaelweiss.openchatui
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  OpenChatUI:
+    path: ../..
+
+targets:
+  HarnessApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Sources
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mikaelweiss.openchatui.harness
+        PRODUCT_NAME: HarnessApp
+        INFOPLIST_FILE: Sources/Info.plist
+        GENERATE_INFOPLIST_FILE: false
+        ENABLE_PREVIEWS: true
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: OpenChat Harness
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen:
+          UIColorName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIUserInterfaceStyle: Dark
+        NSCameraUsageDescription: Take photos to attach to your messages.
+        NSMicrophoneUsageDescription: Dictate messages and talk in voice mode.
+        NSSpeechRecognitionUsageDescription: Turn what you say into text for your messages.
+        NSRemindersFullAccessUsageDescription: Create, complete, and list your reminders when you ask.
+        NSCalendarsFullAccessUsageDescription: Read and add events to your calendar when you ask.
+        NSCalendarsWriteOnlyAccessUsageDescription: Add events to your calendar when you ask.
+        NSLocationWhenInUseUsageDescription: Use your location to answer questions about places near you.
+        NSHealthShareUsageDescription: Read health data, such as steps, to answer your questions.
+        NSHealthUpdateUsageDescription: Save health data only when you ask.
+    dependencies:
+      - package: OpenChatUI
+        product: OpenChatModels
+      - package: OpenChatUI
+        product: OpenChatTransports
+      - package: OpenChatUI
+        product: OpenChatCore
+      - package: OpenChatUI
+        product: OpenChatProviders
+      - package: OpenChatUI
+        product: OpenChatWeatherKit
+      - package: OpenChatUI
+        product: OpenChatUI
+      - package: OpenChatUI
+        product: OpenChatMath
+      - package: OpenChatUI
+        product: OpenChatCharts
+      - package: OpenChatUI
+        product: OpenChatMaps
+      - package: OpenChatUI
+        product: OpenChatCards
+      - package: OpenChatUI
+        product: OpenChatArtifacts
+      - package: OpenChatUI
+        product: OpenChatVoice
+      - package: OpenChatUI
+        product: OpenChatReminders
+      - package: OpenChatUI
+        product: OpenChatCalendar
+      - package: OpenChatUI
+        product: OpenChatLocation
+      - package: OpenChatUI
+        product: OpenChatHealth
+      - package: OpenChatUI
+        product: OpenChatMCP
+
+schemes:
+  HarnessApp:
+    build:
+      targets:
+        HarnessApp: all
+    run:
+      config: Debug
+      # Turn on one argument pair to launch straight into a scenario (see docs/harness.md).
+      commandLineArguments:
+        "--scenario all-cards": false
+    archive:
+      config: Release

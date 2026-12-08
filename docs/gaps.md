@@ -1,0 +1,13 @@
+# Ranked Gaps & Roadmap
+
+Tracks remaining work in priority order. When a PR lands an item, update its status and the matching `docs/*-parity.md` file.
+
+| # | Area | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| 1 | L0–L1 Models, Transports (`OpenResponses`, `ChatCompletions`, `.auto`), Auth, Presets, Core `ChatSession` & `ChatWorkspace` | Done | 17-module package with pure-logic Swift Testing coverage across all transports, auth, session tool/approval loops, and stores |
+| 2 | L2 Optional Providers (`AnthropicMessagesTransport`, `GeminiTransport`, `OpenChatWeatherKit`) | Done | Native direct-API adapters and optional WeatherKit provider |
+| 3 | L3 `OpenChatUI` (`ChatView`, `ChatWorkspaceView`, Liquid Glass chrome, inline Camera drawer, inline privacy-preserving Photos picker, composer, sheets, search/outline, activity) | Verified | Verified on iOS 27.2 Simulator (`iPhone 18 Pro`) across all scenarios |
+| 4 | L4 Tier 1–3 Capabilities (Math, Charts, Maps, Cards, Artifacts/Widgets/Files, Voice STT/TTS, Apple Connectors, MCP) | Verified | Verified with pure-logic tests (368 tests across 44 suites) and live Simulator inspection |
+| 5 | L5 `Apps/HarnessApp` + `Tools/OpenChatCheck` + README screenshots | Verified | XcodeGen demo/harness project builds cleanly for iOS Simulator with all 10 scenarios and README screenshots |
+| 6 | Live MCP Apps streaming resource updates & OAuth PKCE token refresh | Planned | Post-v1 hardening for third-party remote MCP servers |
+| 7 | A2UI 1.0 declarative SwiftUI renderer adapter (`OpenChatProviders`) | Planned | Optional generative UI catalog plugin |
