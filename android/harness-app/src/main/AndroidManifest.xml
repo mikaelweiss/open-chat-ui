@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="OpenChat Harness"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Harness">
+
+        <!-- singleTop so `adb shell am start` with new extras switches scenarios in place via onNewIntent. -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            One alias per deterministic screenshot scenario, so `adb shell am start -n
+            dev.openchatui.harness/.AllCardsActivity` needs no extras. No LAUNCHER category, so the
+            launcher still shows a single icon. Intent extras override this meta-data.
+        -->
+        <activity-alias
+            android:name=".EmptyDarkActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="empty" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+        <activity-alias
+            android:name=".EmptyLightActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="empty" />
+            <meta-data android:name="openchat.appearance" android:value="light" />
+        </activity-alias>
+        <activity-alias
+            android:name=".ActiveThreadActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="active-thread" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+        <activity-alias
+            android:name=".CameraDrawerActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="camera-drawer" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+        <activity-alias
+            android:name=".PhotosDrawerActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="photos-drawer" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+        <activity-alias
+            android:name=".AllCardsActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="all-cards" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+        <activity-alias
+            android:name=".ToolApprovalActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="tool-approval" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+        <activity-alias
+            android:name=".ArtifactsAndFilesActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="artifacts-and-files" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+        <activity-alias
+            android:name=".SidebarActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="workspace-shell" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+        <activity-alias
+            android:name=".IncognitoActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="incognito" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+        <activity-alias
+            android:name=".LiveSettingsActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <meta-data android:name="openchat.scenario" android:value="live" />
+            <meta-data android:name="openchat.appearance" android:value="dark" />
+        </activity-alias>
+    </application>
+</manifest>

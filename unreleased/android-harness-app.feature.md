@@ -1,0 +1,1 @@
+Added the Android harness app (`android/harness-app`), which launches into any of the 10 demo scenarios from `adb shell am start --es scenario <name>`, plus unit tests for the Android MCP client and connector.

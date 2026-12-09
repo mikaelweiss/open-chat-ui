@@ -2,7 +2,7 @@
 
 Every capability is opt-in via its SwiftPM product and conforms to `ChatCapability` (or `InlineBlockParser` for Tier 1 text).
 
-`Built` means the module is implemented but hasn't had a Simulator pass in `Apps/HarnessApp` yet. Mark it `Verified` after one. Each module registers with one call on `CapabilityViewRegistry` (`registerMath()`, `registerCharts()`, `registerMaps()`, `registerStandardCards()`, `registerArtifacts()`, `registerReminders()`, `registerCalendar()`, `registerLocation()`, `registerHealth()`, `registerMCPApps()`), which returns the capabilities to pass to `OpenChatConfiguration`.
+`Built` means the module is implemented but hasn't had a Simulator pass in `ios/Apps/HarnessApp` yet. Mark it `Verified` after one. Each module registers with one call on `CapabilityViewRegistry` (`registerMath()`, `registerCharts()`, `registerMaps()`, `registerStandardCards()`, `registerArtifacts()`, `registerReminders()`, `registerCalendar()`, `registerLocation()`, `registerHealth()`, `registerMCPApps()`), which returns the capabilities to pass to `OpenChatConfiguration`.
 
 | Tier | Capability | Module | Interactive Features | Status |
 | :--- | :--- | :--- | :--- | :---: |

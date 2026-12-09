@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plain leaf drawn for the harness, inside the adaptive icon's 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M72,34 C52,34 38,44 36,60 C35,66 37,71 40,74 C56,74 70,64 72,46 C72.6,42 72.6,38 72,34 Z" />
+    <path
+        android:strokeColor="#C6613F"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M38,76 C46,64 56,52 66,42" />
+</vector>

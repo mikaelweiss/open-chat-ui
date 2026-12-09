@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window background matches the light canvas so launch never flashes white over dark content or vice versa. -->
+    <style name="Theme.Harness" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/harness_canvas</item>
+    </style>
+</resources>

@@ -16,13 +16,13 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 
 ## Architecture & Layering
 
-7. Strict layer boundaries are enforced by `swift run --package-path Tools/OpenChatCheck openchat-check layers`:
+7. Strict layer boundaries are enforced by `swift run --package-path ios/Tools/OpenChatCheck openchat-check layers`:
    - **L0 (`OpenChatModels`)**: `Foundation` and `OSLog` only. Zero UI or networking imports.
    - **L1 (`OpenChatTransports`, `OpenChatCore`)**: May import L0 (`OpenChatModels`) and `Foundation`/`OSLog`. MUST NOT import `SwiftUI`, `UIKit`, `WebKit`, `MapKit`, `EventKit`, `HealthKit`, `Charts`, or `PhotosUI`.
    - **L2 (`OpenChatProviders`, `OpenChatWeatherKit`)**: Optional protocol adapters depending on L0–L1 only.
    - **L3 (`OpenChatUI`)**: Core SwiftUI chat views, Liquid Glass chrome, theme tokens, composer, and Tier 1 baseline renderers (Markdown + Code). MUST NOT link privacy-gated Apple frameworks (`HealthKit`, `EventKit`, `CoreLocation`, `MapKit`, `WebKit`, `WeatherKit`).
    - **L4 (Opt-in capabilities)**: `OpenChatMath`, `OpenChatCharts`, `OpenChatMaps`, `OpenChatCards`, `OpenChatArtifacts`, `OpenChatVoice`, `OpenChatReminders`, `OpenChatCalendar`, `OpenChatLocation`, `OpenChatHealth`, `OpenChatMCP`. L4 modules depend on L0–L3 and MUST NOT depend on each other.
-   - **L5 (`Apps/HarnessApp`, `Tools/OpenChatCheck`)**: Verification harness and repository checks outside library products.
+   - **L5 (`ios/Apps/HarnessApp`, `ios/Tools/OpenChatCheck`)**: Verification harness and repository checks outside library products.
 8. **Command-driven headless state:** UI views MUST be thin projections over `ChatSession` and `ChatWorkspace` commands (`ChatSessionCommand`, `ChatWorkspaceCommand`). Business logic, tool loops, approval gates, and state transitions live in `OpenChatCore`, never inside SwiftUI view bodies.
 9. **Colors, typography, and radii** MUST come from `ChatTheme` tokens so host-app theming works consistently across every component.
 10. **iOS 26 Liquid Glass discipline:** Apply `.glassEffect(...)` and `GlassEffectContainer` strictly to floating navigation chrome, composer surfaces, and modal controls—never inside scrolling message cells.
@@ -32,17 +32,17 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 ## Testing
 
 13. Tests MUST guard real invariants, failure modes, or boundary behavior—never pad coverage.
-14. Pure-logic tests belong in `Tests/*Tests/` using Swift Testing (`import Testing`). Do NOT add screen-rendering UI test suites (`XCUITest`) to CI; verify visual layout and interactions interactively in `Apps/HarnessApp` on iOS Simulator.
-15. Every bug fix SHOULD include a focused regression test that fails without the fix and passes with it. Crash or parser fixes SHOULD add the malformed input to the hostile-input sweep in `Tests/OpenChatTransportsTests/`.
+14. Pure-logic tests belong in `ios/Tests/*Tests/` using Swift Testing (`import Testing`). Do NOT add screen-rendering UI test suites (`XCUITest`) to CI; verify visual layout and interactions interactively in `ios/Apps/HarnessApp` on iOS Simulator.
+15. Every bug fix SHOULD include a focused regression test that fails without the fix and passes with it. Crash or parser fixes SHOULD add the malformed input to the hostile-input sweep in `ios/Tests/OpenChatTransportsTests/`.
 16. You MUST NOT delete, weaken, or skip existing tests to make a check pass.
 
 ## Repository Map & Checks
 
-- `Package.swift`: Library products and target graph (iOS 26+, Swift 6.2).
-- `Sources/`: Layered L0–L4 modules.
-- `Tests/`: Pure-logic Swift Testing suites and recorded SSE/JSON fixtures.
-- `Apps/HarnessApp/`: Thin iOS 26 Simulator app (XcodeGen `project.yml`) with deterministic `--scenario` launch arguments (`docs/harness.md`). Zero business logic.
-- `Tools/OpenChatCheck/`: Repository check CLI (`layers`, `parity`, `ci`).
+- `Package.swift`: Library products and target graph (iOS 26+, Swift 6.2). Stays at the repository root so SwiftPM git URLs resolve; targets point into `ios/` with explicit `path:` values.
+- `ios/Sources/`: Layered L0–L4 modules.
+- `ios/Tests/`: Pure-logic Swift Testing suites and recorded SSE/JSON fixtures.
+- `ios/Apps/HarnessApp/`: Thin iOS 26 Simulator app (XcodeGen `project.yml`) with deterministic `--scenario` launch arguments (`docs/harness.md`). Zero business logic.
+- `ios/Tools/OpenChatCheck/`: Repository check CLI (`layers`, `parity`, `ci`).
 - `docs/`:
   - `docs/architecture.md` — Module layers, transport contracts, capability lifecycle, WebView sandbox.
   - `docs/gaps.md` — Ranked work list of remaining tasks.
@@ -57,7 +57,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 Run from the repository root:
 
 ```bash
-swift run --package-path Tools/OpenChatCheck openchat-check ci
+swift run --package-path ios/Tools/OpenChatCheck openchat-check ci
 ```
 
 On macOS / paired Mac (for iOS targets):
@@ -66,7 +66,7 @@ On macOS / paired Mac (for iOS targets):
 swift test
 ```
 
-For UI changes, boot `Apps/HarnessApp` on iOS Simulator with the relevant `--scenario` flag (see `docs/harness.md`) and verify screenshots directly.
+For UI changes, boot `ios/Apps/HarnessApp` on iOS Simulator with the relevant `--scenario` flag (see `docs/harness.md`) and verify screenshots directly.
 
 ## Pull Requests
 

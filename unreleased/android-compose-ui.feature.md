@@ -1,0 +1,1 @@
+Added the Android `:openchat-ui` Jetpack Compose library (`ChatView`, `ChatWorkspaceView`, floating composer with inline CameraX camera and system Photo Picker drawers, Markdown and code rendering, tool approval cards, and the Model, More, Connectors, Skills, Project, Outline, and Activity sheets), plus unit tests for the Android transports and providers.

@@ -2,7 +2,7 @@
 
 Screen-by-screen visual and interaction contract for `OpenChatUI` (iOS 26+ Liquid Glass, dark-first).
 
-`Built` means the surface is implemented in `Sources/OpenChatUI` but has not yet been verified in `Apps/HarnessApp` on iOS Simulator. Mark it `Verified` after a Simulator pass.
+`Built` means the surface is implemented in `ios/Sources/OpenChatUI` but has not yet been verified in `ios/Apps/HarnessApp` on iOS Simulator. Mark it `Verified` after a Simulator pass.
 
 | Surface | Requirement | Copy / Visual Notes | Status |
 | :--- | :--- | :--- | :---: |

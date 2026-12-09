@@ -4,9 +4,15 @@
 DerivedData/
 *.xcuserdata
 *.xcworkspace/xcuserdata/
-Apps/HarnessApp/*.xcodeproj/
+ios/Apps/HarnessApp/*.xcodeproj/
 plan/
 .claude/
 .cursor/
 .codex/
 *.orig
+android/local.properties
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/.idea/
+*.iml

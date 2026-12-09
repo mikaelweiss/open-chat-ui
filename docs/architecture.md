@@ -11,9 +11,9 @@
 | **L2** | `OpenChatProviders`, `OpenChatWeatherKit` | L0, L1 (+ `WeatherKit` in `OpenChatWeatherKit` only) | `SwiftUI`, `UIKit` |
 | **L3** | `OpenChatUI` | L0, L1, `SwiftUI`, `PhotosUI`, `UniformTypeIdentifiers`, `AVFoundation` (inline camera preview) | `HealthKit`, `EventKit`, `CoreLocation`, `MapKit`, `WebKit`, `WeatherKit` |
 | **L4** | `OpenChatMath`, `OpenChatCharts`, `OpenChatMaps`, `OpenChatCards`, `OpenChatArtifacts`, `OpenChatVoice`, `OpenChatReminders`, `OpenChatCalendar`, `OpenChatLocation`, `OpenChatHealth`, `OpenChatMCP` | L0, L1, L3 + their own domain Apple framework | Cross-imports between L4 modules |
-| **L5** | `Apps/HarnessApp`, `Tools/OpenChatCheck` | Any library product | Never shipped as library products |
+| **L5** | `ios/Apps/HarnessApp`, `ios/Tools/OpenChatCheck` | Any library product | Never shipped as library products |
 
-Enforced mechanically by `swift run --package-path Tools/OpenChatCheck openchat-check layers`.
+Enforced mechanically by `swift run --package-path ios/Tools/OpenChatCheck openchat-check layers`.
 
 ## Transport Architecture
 

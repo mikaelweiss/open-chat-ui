@@ -1,8 +1,11 @@
 # OpenChatUI
 
-A modular, MIT-licensed SwiftUI chat framework for **iOS 26+**. Drop a complete Liquid Glass AI chat interface into any iOS app, connect it to any **Open Responses** or **OpenAI Chat Completions** endpoint, and opt into only the in-chat capabilities your app needs.
+A modular, MIT-licensed native mobile AI chat framework for **iOS 26+ (SwiftUI)** and **Android API 26+ (Jetpack Compose)**. Drop a complete chat interface into your iOS or Android app, connect it to any **Open Responses** or **OpenAI Chat Completions** endpoint, and opt into only the in-chat capabilities your app needs.
 
-## Screenshots
+- `ios/` — Swift 6.2 SwiftUI framework (`Package.swift` stays at the repo root for SwiftPM git URLs)
+- `android/` — Kotlin + Jetpack Compose multi-module Gradle library (`:openchat-models`, `:openchat-transports`, `:openchat-core`, `:openchat-ui`, plus 11 opt-in capability modules and `:harness-app`)
+
+## Screenshots (iOS)
 
 | Empty state | Inline camera | Privacy-preserving photos |
 | :---: | :---: | :---: |
@@ -188,47 +191,60 @@ struct InvoiceCardCapability: ChatCapability {
 
 ## Modular Products
 
-Import only what your app uses—privacy-gated Apple frameworks stay isolated in their own products:
+Import only what your app uses—privacy-gated platform frameworks stay isolated in their own modules on both iOS (SwiftPM products) and Android (Gradle modules under `android/`):
 
-| Product | Layer | Contents |
-| :--- | :---: | :--- |
-| `OpenChatModels` | L0 | Canonical items, stream events, capability payloads, theme tokens, `ChatError` |
-| `OpenChatTransports` | L1 | `OpenResponsesTransport`, `ChatCompletionsTransport`, `AutoTransport`, `AuthProvider`, 16 presets |
-| `OpenChatCore` | L1 | Command-driven `ChatSession` & `ChatWorkspace`, tool/approval loop, background-run resume, Markdown AST, `ConversationStore` + `SQLiteConversationStore` |
-| `OpenChatProviders` | L2 | Direct native `AnthropicMessagesTransport` (`/v1/messages`) & `GeminiTransport` |
-| `OpenChatWeatherKit` | L2 | Optional Apple `WeatherKit` adapter |
-| `OpenChatUI` | L3 | `ChatView`, `ChatWorkspaceView`, Liquid Glass chrome, inline Camera & Photos drawers, Markdown & Code |
-| `OpenChatMath` | L4 | Native SwiftUI inline & display LaTeX renderer |
-| `OpenChatCharts` | L4 | Native Swift Charts cards (bar, line, scatter with interactive tooltips) |
-| `OpenChatMaps` | L4 | Native MapKit pin previews & `MKLocalSearch` place lists |
-| `OpenChatCards` | L4 | Images, Weather, Recipes (servings stepper, US/Metric scaling, timers), Quizzes/Flashcards, Step Cards, Link Previews, Message Drafts, Translations, Sports, Products |
-| `OpenChatArtifacts` | L4 | Sandboxed `WKWebView` inline Widgets (with JS↔Swift follow-up bridge), Artifacts, and File cards |
-| `OpenChatVoice` | L4 | Independent STT (Apple, ElevenLabs, Groq, OpenAI, Deepgram) & TTS (Apple, ElevenLabs, Groq, OpenAI, Cartesia) |
-| `OpenChatReminders` | L4 | Native EventKit Reminders connector |
-| `OpenChatCalendar` | L4 | Native EventKit Calendar connector |
-| `OpenChatLocation` | L4 | Native CoreLocation connector |
-| `OpenChatHealth` | L4 | Native HealthKit connector |
-| `OpenChatMCP` | L4 | Pure-Swift Streamable HTTP MCP client, per-tool permissions, and sandboxed MCP Apps |
+| iOS Product | Android Module | Layer | Contents |
+| :--- | :--- | :---: | :--- |
+| `OpenChatModels` | `:openchat-models` | L0 | Canonical items, stream events, capability payloads, theme tokens, `ChatError` |
+| `OpenChatTransports` | `:openchat-transports` | L1 | `OpenResponsesTransport`, `ChatCompletionsTransport`, `AutoTransport`, `AuthProvider`, 16 presets |
+| `OpenChatCore` | `:openchat-core` | L1 | Command-driven `ChatSession` & `ChatWorkspace`, tool/approval loop, background-run resume, Markdown AST, `ConversationStore` + `SQLiteConversationStore` |
+| `OpenChatProviders` | `:openchat-providers` | L2 | Direct native `AnthropicMessagesTransport` (`/v1/messages`) & `GeminiTransport` |
+| `OpenChatWeatherKit` | — | L2 | Optional Apple `WeatherKit` adapter (iOS) |
+| `OpenChatUI` | `:openchat-ui` | L3 | `ChatView`, `ChatWorkspaceView`, adaptive Light/Dark chrome, inline Camera & Photos drawers, Markdown & Code |
+| `OpenChatMath` | `:openchat-math` | L4 | Native inline & display LaTeX renderer |
+| `OpenChatCharts` | `:openchat-charts` | L4 | Native chart cards (bar, line, scatter with interactive tooltips) |
+| `OpenChatMaps` | `:openchat-maps` | L4 | Native map pin previews & place lists |
+| `OpenChatCards` | `:openchat-cards` | L4 | Images, Weather, Recipes (servings stepper, US/Metric scaling, timers), Quizzes/Flashcards, Step Cards, Link Previews, Message Drafts, Translations, Sports, Products |
+| `OpenChatArtifacts` | `:openchat-artifacts` | L4 | Sandboxed WebView inline Widgets (with JS↔native follow-up bridge), Artifacts, and File cards |
+| `OpenChatVoice` | `:openchat-voice` | L4 | Independent STT (Apple/Android, ElevenLabs, Groq, OpenAI, Deepgram) & TTS (Apple/Android, ElevenLabs, Groq, OpenAI, Cartesia) |
+| `OpenChatReminders` | `:openchat-reminders` | L4 | Reminders / tasks connector |
+| `OpenChatCalendar` | `:openchat-calendar` | L4 | Native Calendar connector (`EventKit` / `CalendarContract`) |
+| `OpenChatLocation` | `:openchat-location` | L4 | Native Location connector (`CoreLocation` / `LocationManager`) |
+| `OpenChatHealth` | `:openchat-health` | L4 | Health data connector (`HealthKit` / Health Connect seam) |
+| `OpenChatMCP` | `:openchat-mcp` | L4 | Streamable HTTP MCP client, per-tool permissions, and sandboxed MCP Apps |
 
-## Demo & Harness App
+## Demo & Harness Apps
 
-`Apps/HarnessApp` is an XcodeGen iOS 26 project wired to deterministic offline scenarios plus a live endpoint & audio settings sheet (OpenRouter, Baseten, Fireworks, DeepInfra, OpenAI, Custom Proxy + independent Dictation and Read Aloud providers):
+Both platforms include a standalone harness app wired to the same 10 deterministic offline scenarios (`empty`, `incognito`, `active-thread`, `camera-drawer`, `photos-drawer`, `all-cards`, `tool-approval`, `artifacts-and-files`, `workspace-shell`, `live`) plus live endpoint and independent Dictation / Read Aloud settings. See [docs/harness.md](docs/harness.md).
+
+**iOS (`ios/Apps/HarnessApp`):**
 
 ```bash
-cd Apps/HarnessApp
+cd ios/Apps/HarnessApp
 xcodegen generate
 open HarnessApp.xcodeproj
 ```
 
-Pass `--scenario <name>` (`empty`, `incognito`, `active-thread`, `camera-drawer`, `photos-drawer`, `all-cards`, `tool-approval`, `artifacts-and-files`, `workspace-shell`, `live`) or switch scenarios from Settings inside the sidebar. See [docs/harness.md](docs/harness.md).
+**Android (`android/harness-app`):**
+
+```bash
+cd android
+./gradlew :harness-app:assembleDebug
+adb install -r harness-app/build/outputs/apk/debug/harness-app-debug.apk
+adb shell am start -n dev.openchatui.harness/.MainActivity --es scenario active-thread
+```
 
 ## Contributing & Verification
 
 This repository is structured for both human contributors and AI coding agents. Read [AGENTS.md](AGENTS.md) before opening a pull request.
 
 ```bash
-swift run --package-path Tools/OpenChatCheck openchat-check ci
+# iOS
+swift run --package-path ios/Tools/OpenChatCheck openchat-check ci
 swift test
+
+# Android
+cd android && ./gradlew test assembleDebug
 ```
 
 ## Documentation

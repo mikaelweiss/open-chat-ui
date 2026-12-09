@@ -1,6 +1,6 @@
 # HarnessApp Verification Guide
 
-`Apps/HarnessApp` is a thin iOS 26 Simulator app containing zero business logic. It wires `OpenChatUI` + all opt-in capability products to deterministic `MockTransport` scenarios (plus an optional live-endpoint switcher) so contributors and AI agents can launch straight to any screen in seconds without API keys.
+`ios/Apps/HarnessApp` is a thin iOS 26 Simulator app containing zero business logic. It wires `OpenChatUI` + all opt-in capability products to deterministic `MockTransport` scenarios (plus an optional live-endpoint switcher) so contributors and AI agents can launch straight to any screen in seconds without API keys.
 
 ## Launch Arguments
 
@@ -30,8 +30,21 @@ The live sheet connects to OpenRouter, Baseten, Fireworks, DeepInfra, OpenAI, or
 ## Building & Running on Simulator
 
 ```bash
-cd Apps/HarnessApp
+cd ios/Apps/HarnessApp
 xcodegen generate
 xcodebuild -project HarnessApp.xcodeproj -scheme HarnessApp \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro' build
 ```
+
+## Android Harness
+
+`android/harness-app` (`dev.openchatui.harness`) is the Android counterpart: same scenarios, same Settings and Live sheets, every L4 module wired into `CapabilityViewRegistry`, and procedurally drawn sample photos for the camera and Photos drawers. It is a `singleTop` activity, so a second `am start` switches scenarios in place.
+
+```bash
+cd android
+ANDROID_HOME=/opt/android-sdk ./gradlew :harness-app:assembleDebug
+adb install -r harness-app/build/outputs/apk/debug/harness-app-debug.apk
+adb shell am start -n dev.openchatui.harness/.MainActivity --es scenario all-cards --es appearance dark
+```
+
+`scenario` takes the names in the table above; a missing or unknown name opens `empty`. `appearance` is `light` or `dark`; leave it out to follow the system setting. On Android, Dictation and Read Aloud offer `Android` in place of `Apple`. Reminders and Health have no Android data provider yet, so their connectors say they aren't set up.
