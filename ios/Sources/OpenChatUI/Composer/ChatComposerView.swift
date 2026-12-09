@@ -34,7 +34,7 @@ struct ChatComposerView: View {
     var body: some View {
         VStack(spacing: 10) {
             Group {
-                if isExpanded {
+                if isExpanded || !showsSecondaryRow {
                     expandedCard
                 } else {
                     idlePill
@@ -159,6 +159,12 @@ struct ChatComposerView: View {
                         .focused($isTextFocused)
                         .padding(.leading, 10)
                         .padding(.vertical, 7)
+                        #if os(macOS)
+                        .textFieldStyle(.plain)
+                        .onSubmit {
+                            if hasContent && !session.isGenerating { send() }
+                        }
+                        #endif
                         .task(id: screen.isComposerFocusRequested) {
                             if screen.isComposerFocusRequested { isTextFocused = true }
                         }
