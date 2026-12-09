@@ -357,6 +357,7 @@ internal fun DeclinedToolRow(call: ToolCallItem) {
 @Composable
 internal fun MessageActionBar(
     message: MessageItem,
+    options: dev.openchatui.ui.foundation.MessageActionOptions = dev.openchatui.ui.foundation.MessageActionOptions.Full,
     canRegenerate: Boolean,
     voice: VoiceInteractionProvider?,
     onCopy: () -> Unit,
@@ -367,26 +368,30 @@ internal fun MessageActionBar(
     val scope = rememberCoroutineScope()
     var didCopy by remember { mutableStateOf(false) }
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        ActionIcon(if (didCopy) OpenChatIcons.Check else OpenChatIcons.Copy, if (didCopy) "Copied" else "Copy") {
-            onCopy()
-            didCopy = true
-            scope.launch {
-                delay(1_600)
-                didCopy = false
+        if (options.copy) {
+            ActionIcon(if (didCopy) OpenChatIcons.Check else OpenChatIcons.Copy, if (didCopy) "Copied" else "Copy") {
+                onCopy()
+                didCopy = true
+                scope.launch {
+                    delay(1_600)
+                    didCopy = false
+                }
             }
         }
-        if (voice != null) {
+        if (options.readAloud && voice != null) {
             val isSpeakingThis = voice.speakingMessageId == message.id
             ActionIcon(if (isSpeakingThis) OpenChatIcons.Stop else OpenChatIcons.Play, if (isSpeakingThis) "Stop reading" else "Read aloud", onClick = onReadAloud)
         }
-        if (canRegenerate) ActionIcon(OpenChatIcons.Regenerate, "Regenerate", onClick = onRegenerate)
-        val positive = message.feedback == MessageFeedback.Positive
-        val negative = message.feedback == MessageFeedback.Negative
-        ActionIcon(if (positive) OpenChatIcons.ThumbUpFilled else OpenChatIcons.ThumbUp, "Good response") {
-            onFeedback(if (positive) null else MessageFeedback.Positive)
-        }
-        ActionIcon(if (negative) OpenChatIcons.ThumbDownFilled else OpenChatIcons.ThumbDown, "Bad response") {
-            onFeedback(if (negative) null else MessageFeedback.Negative)
+        if (options.regenerate && canRegenerate) ActionIcon(OpenChatIcons.Regenerate, "Regenerate", onClick = onRegenerate)
+        if (options.feedback) {
+            val positive = message.feedback == MessageFeedback.Positive
+            val negative = message.feedback == MessageFeedback.Negative
+            ActionIcon(if (positive) OpenChatIcons.ThumbUpFilled else OpenChatIcons.ThumbUp, "Good response") {
+                onFeedback(if (positive) null else MessageFeedback.Positive)
+            }
+            ActionIcon(if (negative) OpenChatIcons.ThumbDownFilled else OpenChatIcons.ThumbDown, "Bad response") {
+                onFeedback(if (negative) null else MessageFeedback.Negative)
+            }
         }
     }
 }

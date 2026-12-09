@@ -156,9 +156,10 @@ internal fun MessageThreadView(
                     if (message.status == ItemStatus.Incomplete) {
                         Text("This reply is incomplete.", style = theme.captionStyle.copy(color = theme.mutedTextColor))
                     }
-                    if (row.showsActions) {
+                    if (row.showsActions && !configuration.messageActions.isEmpty) {
                         MessageActionBar(
                             message = message,
+                            options = configuration.messageActions,
                             canRegenerate = message.id == lastAssistantMessageId && !isGenerating,
                             voice = registry.voice,
                             onCopy = { OpenChatClipboard.copy(androidContext, MarkdownPlainText.from(message.text)) },

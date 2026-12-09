@@ -46,6 +46,39 @@ public class PreviewPhotoSample(
     override fun hashCode(): Int = id.hashCode()
 }
 
+/** Opt-in controls shown in the chat composer. */
+public data class ComposerOptions(
+    val plusMenu: Boolean = true,
+    val modelPicker: Boolean = true,
+    val dictation: Boolean = true,
+    val liveVoice: Boolean = true,
+) {
+    public companion object {
+        public val Minimal: ComposerOptions = ComposerOptions(
+            plusMenu = false,
+            modelPicker = false,
+            dictation = false,
+            liveVoice = false,
+        )
+        public val Full: ComposerOptions = ComposerOptions()
+    }
+}
+
+/** Opt-in actions shown under completed assistant replies. */
+public data class MessageActionOptions(
+    val copy: Boolean = true,
+    val readAloud: Boolean = true,
+    val regenerate: Boolean = true,
+    val feedback: Boolean = true,
+) {
+    public val isEmpty: Boolean
+        get() = !copy && !readAloud && !regenerate && !feedback
+
+    public companion object {
+        public val Full: MessageActionOptions = MessageActionOptions()
+    }
+}
+
 /**
  * Optional features the host app actually backs. Unsupported features stay visible but disabled,
  * with copy that says so, instead of pretending to work.
@@ -104,6 +137,8 @@ public class OpenChatConfiguration(
     /** The host app's system prompt. */
     public val baseInstructions: String? = null,
     public val features: OpenChatFeatureSupport = OpenChatFeatureSupport(),
+    public val composerOptions: ComposerOptions = ComposerOptions.Full,
+    public val messageActions: MessageActionOptions = MessageActionOptions.Full,
     preferences: ChatPreferences? = null,
     public val projectFiles: ProjectFileProviding? = null,
     cardStateStore: CardStateStoring? = null,

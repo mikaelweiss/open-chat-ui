@@ -2,6 +2,8 @@ import Foundation
 import SwiftUI
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// Clipboard access behind one call so views never touch UIKit directly.
@@ -12,6 +14,10 @@ public enum OpenChatPasteboard {
     public static func copy(_ text: String) {
         #if os(iOS)
         UIPasteboard.general.string = text
+        #elseif os(macOS)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
         #else
         log.info("Clipboard copy isn't supported on this platform")
         #endif
@@ -21,6 +27,12 @@ public enum OpenChatPasteboard {
         #if os(iOS)
         if let image = UIImage(data: data) {
             UIPasteboard.general.image = image
+        }
+        #elseif os(macOS)
+        if let image = NSImage(data: data) {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.writeObjects([image])
         }
         #else
         log.info("Clipboard image copy isn't supported on this platform")
@@ -39,6 +51,14 @@ struct AttachmentImage: View {
         #if os(iOS)
         if let data, let image = UIImage(data: data) {
             Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: contentMode)
+        } else {
+            placeholder
+        }
+        #elseif os(macOS)
+        if let data, let image = NSImage(data: data) {
+            Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: contentMode)
         } else {

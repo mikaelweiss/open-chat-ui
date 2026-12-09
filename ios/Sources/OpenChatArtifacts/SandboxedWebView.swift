@@ -2,8 +2,12 @@ import Foundation
 import SwiftUI
 import OpenChatModels
 import OpenChatUI
+#if os(iOS) || os(macOS)
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 import WebKit
 
 /// A `WKWebView` locked down for untrusted HTML.
@@ -13,7 +17,7 @@ import WebKit
 /// - Only the initial document load is allowed; every other top-level navigation is canceled.
 /// - Links open outside the app only when the person taps them, and only for `http` and `https`.
 /// - Pages talk to the app only through `window.openChatUI` (`resize`, `sendFollowUp`, `copy`).
-public struct SandboxedWebView: UIViewRepresentable {
+public struct SandboxedWebView {
     public var html: String
     public var policy: SandboxCSPPolicy
     public var isScrollEnabled: Bool
@@ -34,41 +38,40 @@ public struct SandboxedWebView: UIViewRepresentable {
         self.onOpenExternalURL = onOpenExternalURL
     }
 
+    @MainActor
     public func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
     }
 
-    public func makeUIView(context: Context) -> WKWebView {
+    @MainActor
+    private func makeConfiguredWebView(coordinator: Coordinator) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(source: WidgetBridgeScript.source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        controller.add(context.coordinator, name: WidgetBridgeScript.handlerName)
+        controller.add(coordinator, name: WidgetBridgeScript.handlerName)
         configuration.userContentController = controller
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
+        #if os(iOS)
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
         webView.scrollView.isScrollEnabled = isScrollEnabled
         webView.scrollView.bounces = isScrollEnabled
+        #elseif os(macOS)
+        webView.setValue(false, forKey: "drawsBackground")
+        #endif
         webView.allowsLinkPreview = false
-        webView.navigationDelegate = context.coordinator
-        webView.uiDelegate = context.coordinator
-        context.coordinator.load(html, policy: policy, in: webView)
+        webView.navigationDelegate = coordinator
+        webView.uiDelegate = coordinator
+        coordinator.load(html, policy: policy, in: webView)
         return webView
     }
 
-    public func updateUIView(_ webView: WKWebView, context: Context) {
-        context.coordinator.parent = self
-        webView.scrollView.isScrollEnabled = isScrollEnabled
-        if context.coordinator.loadedHTML != html || context.coordinator.loadedPolicy != policy {
-            context.coordinator.load(html, policy: policy, in: webView)
-        }
-    }
-
-    public static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+    @MainActor
+    private static func tearDown(_ webView: WKWebView) {
         // The content controller retains its message handler; removing it breaks the cycle.
         webView.configuration.userContentController.removeScriptMessageHandler(forName: WidgetBridgeScript.handlerName)
         webView.stopLoading()
@@ -153,6 +156,43 @@ public struct SandboxedWebView: UIViewRepresentable {
         }
     }
 }
+
+#if os(iOS)
+extension SandboxedWebView: UIViewRepresentable {
+    public func makeUIView(context: Context) -> WKWebView {
+        makeConfiguredWebView(coordinator: context.coordinator)
+    }
+
+    public func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.parent = self
+        webView.scrollView.isScrollEnabled = isScrollEnabled
+        if context.coordinator.loadedHTML != html || context.coordinator.loadedPolicy != policy {
+            context.coordinator.load(html, policy: policy, in: webView)
+        }
+    }
+
+    public static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        tearDown(webView)
+    }
+}
+#elseif os(macOS)
+extension SandboxedWebView: NSViewRepresentable {
+    public func makeNSView(context: Context) -> WKWebView {
+        makeConfiguredWebView(coordinator: context.coordinator)
+    }
+
+    public func updateNSView(_ webView: WKWebView, context: Context) {
+        context.coordinator.parent = self
+        if context.coordinator.loadedHTML != html || context.coordinator.loadedPolicy != policy {
+            context.coordinator.load(html, policy: policy, in: webView)
+        }
+    }
+
+    public static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
+        tearDown(webView)
+    }
+}
+#endif
 #endif
 
 /// Shown where a sandboxed web view can't run on the current platform.

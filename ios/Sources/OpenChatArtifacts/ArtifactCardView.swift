@@ -209,7 +209,7 @@ public struct ArtifactViewerSheet: View {
 
     @ViewBuilder
     private func webContent(html: String, allowsFollowUp: Bool) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         SandboxedWebView(
             html: html,
             isScrollEnabled: true,

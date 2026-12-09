@@ -49,7 +49,7 @@ public struct InlineWidgetCardView: View {
 
     @ViewBuilder
     private func webContent(_ payload: InteractiveWidgetPayload) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(macOS)
         SandboxedWebView(
             html: payload.html,
             isScrollEnabled: false,

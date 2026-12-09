@@ -166,9 +166,11 @@ internal fun ChatComposerView(
     val voice = configuration.registry.voice
     val isRecording = voice?.isRecording ?: false
     val enabledSkills = sessionConfiguration.skills.filter { it.isEnabled }
+    val composerOptions = configuration.composerOptions
+    val showsSecondaryRow = composerOptions.plusMenu || composerOptions.modelPicker || (composerOptions.dictation && voice != null)
     val hasContent = field.text.isNotBlank() || screen.draftAttachments.isNotEmpty()
     val isExpanded = isTextFocused || screen.isComposerFocusRequested || field.text.isNotEmpty() || screen.draftAttachments.isNotEmpty() ||
-        screen.drawer != null || enabledSkills.isNotEmpty() || isRecording || isTranscribing
+        screen.drawer != null || enabledSkills.isNotEmpty() || isRecording || isTranscribing || isGenerating
 
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -271,7 +273,7 @@ internal fun ChatComposerView(
         ) {
             if (!isExpanded) {
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ComposerPlusMenu(canUseProjects, ::handle)
+                    if (composerOptions.plusMenu) ComposerPlusMenu(canUseProjects, ::handle)
                     Text(
                         brand.resolvedComposerPlaceholder,
                         style = theme.bodyStyle.copy(color = theme.mutedTextColor),
@@ -281,14 +283,20 @@ internal fun ChatComposerView(
                             .weight(1f)
                             .heightIn(min = 36.dp)
                             .clickable(role = Role.Button) { screen.isComposerFocusRequested = true }
-                            .padding(vertical = 7.dp)
+                            .padding(start = if (composerOptions.plusMenu) 0.dp else 10.dp, top = 7.dp, bottom = 7.dp)
                             .semantics { contentDescription = brand.resolvedComposerPlaceholder },
                     )
-                    if (voice != null) MicButton(isRecording, isTranscribing, ::toggleDictation)
-                    PrimaryCircleButton(OpenChatIcons.Voice, "Start voice mode", ::startVoiceMode)
+                    if (composerOptions.dictation && voice != null) MicButton(isRecording, isTranscribing, ::toggleDictation)
+                    if (composerOptions.liveVoice) {
+                        PrimaryCircleButton(OpenChatIcons.Voice, "Start voice mode", ::startVoiceMode)
+                    } else if (isGenerating) {
+                        PrimaryCircleButton(OpenChatIcons.Stop, "Stop", { session.send(ChatSessionCommand.StopGeneration) })
+                    } else {
+                        PrimaryCircleButton(OpenChatIcons.Send, "Send", ::send, enabled = hasContent)
+                    }
                 }
             } else {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(if (showsSecondaryRow) 10.dp else 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (screen.draftAttachments.isNotEmpty()) {
                         Row(
                             Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp, end = 6.dp),
@@ -306,55 +314,93 @@ internal fun ChatComposerView(
                             }
                         }
                     }
-                    BasicTextField(
-                        value = field,
-                        onValueChange = ::updateDraft,
-                        textStyle = theme.bodyStyle,
-                        cursorBrush = SolidColor(theme.accentColor),
-                        minLines = 1,
-                        maxLines = 6,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp)
-                            .padding(top = 4.dp)
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { state ->
-                                isTextFocused = state.isFocused
-                                screen.isComposerFocused = state.isFocused
-                                if (state.isFocused) screen.drawer = null else screen.isComposerFocusRequested = false
+                    if (showsSecondaryRow) {
+                        BasicTextField(
+                            value = field,
+                            onValueChange = ::updateDraft,
+                            textStyle = theme.bodyStyle,
+                            cursorBrush = SolidColor(theme.accentColor),
+                            minLines = 1,
+                            maxLines = 6,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp)
+                                .padding(top = 4.dp)
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { state ->
+                                    isTextFocused = state.isFocused
+                                    screen.isComposerFocused = state.isFocused
+                                    if (state.isFocused) screen.drawer = null else screen.isComposerFocusRequested = false
+                                },
+                            decorationBox = { inner ->
+                                Box {
+                                    if (field.text.isEmpty()) Text(brand.resolvedComposerPlaceholder, style = theme.bodyStyle.copy(color = theme.mutedTextColor))
+                                    inner()
+                                }
                             },
-                        decorationBox = { inner ->
-                            Box {
-                                if (field.text.isEmpty()) Text(brand.resolvedComposerPlaceholder, style = theme.bodyStyle.copy(color = theme.mutedTextColor))
-                                inner()
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (composerOptions.plusMenu) ComposerPlusMenu(canUseProjects, ::handle)
+                            if (composerOptions.modelPicker) {
+                                Row(
+                                    Modifier
+                                        .height(36.dp)
+                                        .widthIn(max = 220.dp)
+                                        .clip(CircleShape)
+                                        .background(theme.hairlineColor)
+                                        .clickable(role = Role.Button) { screen.activeSheet = ChatSheet.Model }
+                                        .padding(horizontal = 12.dp)
+                                        .semantics(mergeDescendants = true) { contentDescription = "Model: " + listOfNotNull(modelName, effortName).joinToString(" ") },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    val pillStyle = theme.captionStyle.copy(fontWeight = FontWeight.Medium)
+                                    Text(modelName, style = pillStyle.copy(color = theme.primaryTextColor), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    if (effortName != null) Text(effortName, style = pillStyle.copy(color = theme.secondaryTextColor), maxLines = 1)
+                                }
                             }
-                        },
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ComposerPlusMenu(canUseProjects, ::handle)
-                        Row(
-                            Modifier
-                                .height(36.dp)
-                                .widthIn(max = 220.dp)
-                                .clip(CircleShape)
-                                .background(theme.hairlineColor)
-                                .clickable(role = Role.Button) { screen.activeSheet = ChatSheet.Model }
-                                .padding(horizontal = 12.dp)
-                                .semantics(mergeDescendants = true) { contentDescription = "Model: " + listOfNotNull(modelName, effortName).joinToString(" ") },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            val pillStyle = theme.captionStyle.copy(fontWeight = FontWeight.Medium)
-                            Text(modelName, style = pillStyle.copy(color = theme.primaryTextColor), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            if (effortName != null) Text(effortName, style = pillStyle.copy(color = theme.secondaryTextColor), maxLines = 1)
+                            Spacer(Modifier.weight(1f))
+                            if (composerOptions.dictation && voice != null) MicButton(isRecording, isTranscribing, ::toggleDictation)
+                            when {
+                                isGenerating -> PrimaryCircleButton(OpenChatIcons.Stop, "Stop", { session.send(ChatSessionCommand.StopGeneration) })
+                                hasContent -> PrimaryCircleButton(OpenChatIcons.Send, "Send", ::send)
+                                composerOptions.liveVoice -> PrimaryCircleButton(OpenChatIcons.Voice, "Start voice mode", ::startVoiceMode)
+                                else -> PrimaryCircleButton(OpenChatIcons.Send, "Send", ::send, enabled = false)
+                            }
                         }
-                        Spacer(Modifier.weight(1f))
-                        if (voice != null) MicButton(isRecording, isTranscribing, ::toggleDictation)
-                        when {
-                            isGenerating -> PrimaryCircleButton(OpenChatIcons.Stop, "Stop", { session.send(ChatSessionCommand.StopGeneration) })
-                            hasContent -> PrimaryCircleButton(OpenChatIcons.Send, "Send", ::send)
-                            else -> PrimaryCircleButton(OpenChatIcons.Voice, "Start voice mode", ::startVoiceMode)
+                    } else {
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BasicTextField(
+                                value = field,
+                                onValueChange = ::updateDraft,
+                                textStyle = theme.bodyStyle,
+                                cursorBrush = SolidColor(theme.accentColor),
+                                minLines = 1,
+                                maxLines = 6,
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 10.dp, top = 7.dp, bottom = 7.dp)
+                                    .focusRequester(focusRequester)
+                                    .onFocusChanged { state ->
+                                        isTextFocused = state.isFocused
+                                        screen.isComposerFocused = state.isFocused
+                                        if (state.isFocused) screen.drawer = null else screen.isComposerFocusRequested = false
+                                    },
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (field.text.isEmpty()) Text(brand.resolvedComposerPlaceholder, style = theme.bodyStyle.copy(color = theme.mutedTextColor))
+                                        inner()
+                                    }
+                                },
+                            )
+                            when {
+                                isGenerating -> PrimaryCircleButton(OpenChatIcons.Stop, "Stop", { session.send(ChatSessionCommand.StopGeneration) })
+                                hasContent -> PrimaryCircleButton(OpenChatIcons.Send, "Send", ::send)
+                                composerOptions.liveVoice -> PrimaryCircleButton(OpenChatIcons.Voice, "Start voice mode", ::startVoiceMode)
+                                else -> PrimaryCircleButton(OpenChatIcons.Send, "Send", ::send, enabled = false)
+                            }
                         }
                     }
                 }
