@@ -22,6 +22,44 @@ public struct PreviewPhotoSample: Sendable, Hashable, Identifiable {
     }
 }
 
+/// Opt-in controls shown in the chat composer.
+public struct ComposerOptions: OptionSet, Sendable, Hashable {
+    public let rawValue: Int
+
+    public init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    /// Attachments, project, connectors, skills, and more menu (`+`).
+    public static let plusMenu = ComposerOptions(rawValue: 1 << 0)
+    /// Model and reasoning-effort selector pill.
+    public static let modelPicker = ComposerOptions(rawValue: 1 << 1)
+    /// Dictation microphone button.
+    public static let dictation = ComposerOptions(rawValue: 1 << 2)
+    /// Live voice waveform button.
+    public static let liveVoice = ComposerOptions(rawValue: 1 << 3)
+
+    /// Text input and send/stop button only.
+    public static let minimal: ComposerOptions = []
+    public static let full: ComposerOptions = [.plusMenu, .modelPicker, .dictation, .liveVoice]
+}
+
+/// Opt-in actions shown under completed assistant replies.
+public struct MessageActionOptions: OptionSet, Sendable, Hashable {
+    public let rawValue: Int
+
+    public init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    public static let copy = MessageActionOptions(rawValue: 1 << 0)
+    public static let readAloud = MessageActionOptions(rawValue: 1 << 1)
+    public static let regenerate = MessageActionOptions(rawValue: 1 << 2)
+    public static let feedback = MessageActionOptions(rawValue: 1 << 3)
+
+    public static let full: MessageActionOptions = [.copy, .readAloud, .regenerate, .feedback]
+}
+
 /// Optional features the host app actually backs. Unsupported features stay visible but disabled,
 /// with copy that says so, instead of pretending to work.
 public struct OpenChatFeatureSupport: Sendable, Hashable {
@@ -88,6 +126,8 @@ public struct OpenChatConfiguration {
     /// The host app's system prompt.
     public var baseInstructions: String?
     public var features: OpenChatFeatureSupport
+    public var composerOptions: ComposerOptions
+    public var messageActions: MessageActionOptions
     public var preferences: ChatPreferences
     public var projectFiles: (any ProjectFileProviding)?
     public var cardStateStore: any CardStateStoring
@@ -111,6 +151,8 @@ public struct OpenChatConfiguration {
         previewPhotos: [PreviewPhotoSample] = [],
         baseInstructions: String? = nil,
         features: OpenChatFeatureSupport = OpenChatFeatureSupport(),
+        composerOptions: ComposerOptions = .full,
+        messageActions: MessageActionOptions = .full,
         preferences: ChatPreferences? = nil,
         projectFiles: (any ProjectFileProviding)? = nil,
         cardStateStore: (any CardStateStoring)? = nil,
@@ -130,6 +172,8 @@ public struct OpenChatConfiguration {
         self.previewPhotos = previewPhotos
         self.baseInstructions = baseInstructions
         self.features = features
+        self.composerOptions = composerOptions
+        self.messageActions = messageActions
         self.preferences = preferences ?? ChatPreferences(connectors: connectors)
         self.projectFiles = projectFiles
         self.cardStateStore = cardStateStore ?? InMemoryCardStateStore()

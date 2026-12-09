@@ -127,9 +127,10 @@ struct MessageThreadView: View {
                         .font(theme.captionFont)
                         .foregroundStyle(theme.mutedTextColor)
                 }
-                if showsActions {
+                if showsActions && !configuration.messageActions.isEmpty {
                     MessageActionBar(
                         message: message,
+                        options: configuration.messageActions,
                         canRegenerate: message.id == lastAssistantMessageID && !session.isGenerating,
                         voice: registry.voice,
                         onCopy: { OpenChatPasteboard.copy(MarkdownPlainText.from(message.text)) },

@@ -434,6 +434,7 @@ struct DeclinedToolRow: View {
 /// Copy, Read Aloud, Regenerate, and feedback buttons under a completed reply.
 struct MessageActionBar: View {
     let message: MessageItem
+    let options: MessageActionOptions
     let canRegenerate: Bool
     let voice: (any VoiceInteractionProvider)?
     let onCopy: () -> Void
@@ -450,23 +451,29 @@ struct MessageActionBar: View {
 
     var body: some View {
         HStack(spacing: 18) {
-            iconButton(didCopy ? "checkmark" : "doc.on.doc", label: didCopy ? "Copied" : "Copy") {
-                onCopy()
-                didCopy = true
-                Task {
-                    try? await Task.sleep(for: .seconds(1.6))
-                    didCopy = false
+            if options.contains(.copy) {
+                iconButton(didCopy ? "checkmark" : "doc.on.doc", label: didCopy ? "Copied" : "Copy") {
+                    onCopy()
+                    didCopy = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.6))
+                        didCopy = false
+                    }
                 }
             }
-            iconButton(isSpeakingThis ? "stop.fill" : "play", label: isSpeakingThis ? "Stop reading" : "Read aloud", action: onReadAloud)
-            if canRegenerate {
+            if options.contains(.readAloud) {
+                iconButton(isSpeakingThis ? "stop.fill" : "play", label: isSpeakingThis ? "Stop reading" : "Read aloud", action: onReadAloud)
+            }
+            if options.contains(.regenerate) && canRegenerate {
                 iconButton("arrow.clockwise", label: "Regenerate", action: onRegenerate)
             }
-            iconButton(message.feedback == .positive ? "hand.thumbsup.fill" : "hand.thumbsup", label: "Good response") {
-                onFeedback(message.feedback == .positive ? nil : .positive)
-            }
-            iconButton(message.feedback == .negative ? "hand.thumbsdown.fill" : "hand.thumbsdown", label: "Bad response") {
-                onFeedback(message.feedback == .negative ? nil : .negative)
+            if options.contains(.feedback) {
+                iconButton(message.feedback == .positive ? "hand.thumbsup.fill" : "hand.thumbsup", label: "Good response") {
+                    onFeedback(message.feedback == .positive ? nil : .positive)
+                }
+                iconButton(message.feedback == .negative ? "hand.thumbsdown.fill" : "hand.thumbsdown", label: "Bad response") {
+                    onFeedback(message.feedback == .negative ? nil : .negative)
+                }
             }
             Spacer()
         }

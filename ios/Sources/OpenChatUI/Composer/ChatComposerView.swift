@@ -17,6 +17,10 @@ struct ChatComposerView: View {
     private var voice: (any VoiceInteractionProvider)? { configuration.registry.voice }
     private var isRecording: Bool { voice?.isRecording ?? false }
     private var enabledSkills: [ChatSkill] { session.configuration.skills.filter(\.isEnabled) }
+    private var composerOptions: ComposerOptions { configuration.composerOptions }
+    private var showsSecondaryRow: Bool {
+        composerOptions.contains(.plusMenu) || composerOptions.contains(.modelPicker) || composerOptions.contains(.dictation)
+    }
 
     private var hasContent: Bool {
         !session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !screen.draftAttachments.isEmpty
@@ -24,7 +28,7 @@ struct ChatComposerView: View {
 
     private var isExpanded: Bool {
         isTextFocused || screen.isComposerFocusRequested || !session.draft.isEmpty || !screen.draftAttachments.isEmpty
-            || screen.drawer != nil || !enabledSkills.isEmpty || isRecording || isTranscribing
+            || screen.drawer != nil || !enabledSkills.isEmpty || isRecording || isTranscribing || session.isGenerating
     }
 
     var body: some View {
@@ -61,7 +65,9 @@ struct ChatComposerView: View {
 
     private var idlePill: some View {
         HStack(spacing: 8) {
-            plusMenu
+            if composerOptions.contains(.plusMenu) {
+                plusMenu
+            }
             Button {
                 screen.isComposerFocusRequested = true
             } label: {
@@ -70,13 +76,20 @@ struct ChatComposerView: View {
                     .foregroundStyle(theme.mutedTextColor)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .padding(.leading, composerOptions.contains(.plusMenu) ? 0 : 10)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(brand.resolvedComposerPlaceholder)
-            micButton
-            PrimaryCircleButton(systemImage: "waveform", accessibilityLabel: "Start voice mode") {
-                startVoiceMode()
+            if composerOptions.contains(.dictation) {
+                micButton
+            }
+            if composerOptions.contains(.liveVoice) {
+                PrimaryCircleButton(systemImage: "waveform", accessibilityLabel: "Start voice mode") {
+                    startVoiceMode()
+                }
+            } else {
+                primaryButton
             }
         }
         .padding(6)
@@ -112,27 +125,49 @@ struct ChatComposerView: View {
                 }
             }
 
-            TextField(brand.resolvedComposerPlaceholder, text: $session.draft, axis: .vertical)
-                .lineLimit(1...6)
-                .font(theme.bodyFont)
-                .foregroundStyle(theme.primaryTextColor)
-                .focused($isTextFocused)
-                .padding(.horizontal, 6)
-                .padding(.top, 4)
-                .task(id: screen.isComposerFocusRequested) {
-                    if screen.isComposerFocusRequested { isTextFocused = true }
-                }
+            if showsSecondaryRow {
+                TextField(brand.resolvedComposerPlaceholder, text: $session.draft, axis: .vertical)
+                    .lineLimit(1...6)
+                    .font(theme.bodyFont)
+                    .foregroundStyle(theme.primaryTextColor)
+                    .focused($isTextFocused)
+                    .padding(.horizontal, 6)
+                    .padding(.top, 4)
+                    .task(id: screen.isComposerFocusRequested) {
+                        if screen.isComposerFocusRequested { isTextFocused = true }
+                    }
 
-            HStack(spacing: 8) {
-                plusMenu
-                modelPill
-                Spacer(minLength: 0)
-                micButton
-                primaryButton
+                HStack(spacing: 8) {
+                    if composerOptions.contains(.plusMenu) {
+                        plusMenu
+                    }
+                    if composerOptions.contains(.modelPicker) {
+                        modelPill
+                    }
+                    Spacer(minLength: 0)
+                    if composerOptions.contains(.dictation) {
+                        micButton
+                    }
+                    primaryButton
+                }
+            } else {
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField(brand.resolvedComposerPlaceholder, text: $session.draft, axis: .vertical)
+                        .lineLimit(1...6)
+                        .font(theme.bodyFont)
+                        .foregroundStyle(theme.primaryTextColor)
+                        .focused($isTextFocused)
+                        .padding(.leading, 10)
+                        .padding(.vertical, 7)
+                        .task(id: screen.isComposerFocusRequested) {
+                            if screen.isComposerFocusRequested { isTextFocused = true }
+                        }
+                    primaryButton
+                }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, showsSecondaryRow ? 12 : 6)
+        .padding(.vertical, showsSecondaryRow ? 10 : 6)
     }
 
     private var modelPill: some View {
@@ -182,10 +217,16 @@ struct ChatComposerView: View {
             PrimaryCircleButton(systemImage: "arrow.up", accessibilityLabel: "Send") {
                 send()
             }
-        } else {
+        } else if composerOptions.contains(.liveVoice) {
             PrimaryCircleButton(systemImage: "waveform", accessibilityLabel: "Start voice mode") {
                 startVoiceMode()
             }
+        } else {
+            PrimaryCircleButton(systemImage: "arrow.up", accessibilityLabel: "Send") {
+                send()
+            }
+            .opacity(0.35)
+            .disabled(true)
         }
     }
 

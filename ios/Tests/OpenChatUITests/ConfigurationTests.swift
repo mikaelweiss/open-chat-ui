@@ -233,4 +233,23 @@ struct CapabilityViewRegistryTests {
         #expect(registry.artifactRenderers.fileCard != nil)
         #expect(registry.artifactRenderers.fullScreen == nil)
     }
+
+    @Test("ComposerOptions and MessageActionOptions default to full and allow opting out")
+    @MainActor
+    func composerAndMessageActionOptions() {
+        let defaultConfig = OpenChatConfiguration(endpoint: .ollama(model: "test"))
+        #expect(defaultConfig.composerOptions == .full)
+        #expect(defaultConfig.messageActions == .full)
+
+        let minimalConfig = OpenChatConfiguration(
+            endpoint: .ollama(model: "test"),
+            composerOptions: .minimal,
+            messageActions: [.copy, .regenerate]
+        )
+        #expect(minimalConfig.composerOptions.isEmpty)
+        #expect(minimalConfig.messageActions.contains(.copy))
+        #expect(minimalConfig.messageActions.contains(.regenerate))
+        #expect(!minimalConfig.messageActions.contains(.readAloud))
+        #expect(!minimalConfig.messageActions.contains(.feedback))
+    }
 }
