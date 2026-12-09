@@ -187,15 +187,36 @@ public final class ChatWorkspace {
         case .enterIncognito:
             isIncognito = true
             selectedConversationID = nil
-            activate(ChatConversation(isIncognito: true))
+            if let session = activeSession, session.conversation.isEmpty, !session.isGenerating {
+                session.updateConversationMetadata { conversation in
+                    conversation.isIncognito = true
+                    conversation.projectID = nil
+                    conversation.isPinned = false
+                    conversation.isUnread = false
+                    conversation.previousResponseID = nil
+                    conversation.activeRunID = nil
+                    conversation.lastEventSequence = nil
+                }
+                session.setProjectInstructions(nil)
+            } else {
+                let carriedDraft = activeSession?.draft ?? ""
+                activate(ChatConversation(isIncognito: true))
+                activeSession?.draft = carriedDraft
+            }
 
         case .exitIncognito:
             guard isIncognito else { return }
-            // The Incognito conversation is discarded, never saved.
-            activeSession?.send(.stopGeneration)
             isIncognito = false
-            activate(ChatConversation())
             selectedConversationID = nil
+            if let session = activeSession, session.conversation.isEmpty, !session.isGenerating {
+                session.updateConversationMetadata { conversation in
+                    conversation.isIncognito = false
+                }
+            } else {
+                // The Incognito conversation is discarded, never saved.
+                activeSession?.send(.stopGeneration)
+                activate(ChatConversation())
+            }
 
         case .togglePin(let id):
             await mutateConversation(id) { $0.isPinned.toggle() }

@@ -17,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import dev.openchatui.core.ChatWorkspaceCommand
 import dev.openchatui.ui.conversation.ChatShellChrome
 import dev.openchatui.ui.conversation.ChatView
@@ -78,6 +80,8 @@ fun HarnessRoot(model: HarnessModel) {
 @Composable
 private fun HarnessScenarioView(build: HarnessBuild, model: HarnessModel) {
     val isIncognito by build.workspace.isIncognito.collectAsState()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val incognito = build.incognitoSession
     if (incognito != null && isIncognito) {
         ChatView(
@@ -87,6 +91,8 @@ private fun HarnessScenarioView(build: HarnessBuild, model: HarnessModel) {
                 workspace = build.workspace,
                 options = WorkspaceShellOptions.Full,
                 openSidebar = {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
                     model.opensSidebarAfterIncognito = true
                     build.workspace.send(ChatWorkspaceCommand.ExitIncognito)
                 },

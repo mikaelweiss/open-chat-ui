@@ -13,7 +13,6 @@ struct ChatComposerView: View {
     @Environment(\.chatBrand) private var brand
     @FocusState private var isTextFocused: Bool
     @State private var isTranscribing = false
-    @Namespace private var glassNamespace
 
     private var voice: (any VoiceInteractionProvider)? { configuration.registry.voice }
     private var isRecording: Bool { voice?.isRecording ?? false }
@@ -30,17 +29,14 @@ struct ChatComposerView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            GlassEffectContainer(spacing: 10) {
-                Group {
-                    if isExpanded {
-                        expandedCard
-                    } else {
-                        idlePill
-                    }
+            Group {
+                if isExpanded {
+                    expandedCard
+                } else {
+                    idlePill
                 }
-                .glassEffect(.regular, in: .rect(cornerRadius: theme.radii.composer))
-                .glassEffectID("composer", in: glassNamespace)
             }
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .padding(.horizontal, 12)
             .padding(.bottom, screen.drawer == nil ? 8 : 0)
 
@@ -135,7 +131,8 @@ struct ChatComposerView: View {
                 primaryButton
             }
         }
-        .padding(10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 
     private var modelPill: some View {

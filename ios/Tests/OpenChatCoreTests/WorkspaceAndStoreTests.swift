@@ -118,6 +118,27 @@ struct ChatWorkspaceTests {
         #expect(workspace.activeSession?.conversation.items.isEmpty == true)
     }
 
+    @Test("Toggling Incognito on an empty chat keeps the active session and its unsent draft")
+    func incognitoPreservesDraftOnEmptySession() async throws {
+        let store = InMemoryConversationStore()
+        let workspace = makeWorkspace(store: store)
+        await workspace.perform(.newSession())
+        let original = try #require(workspace.activeSession)
+        original.draft = "Keep this typed text"
+
+        await workspace.perform(.enterIncognito)
+        #expect(workspace.isIncognito)
+        #expect(workspace.activeSession === original)
+        #expect(original.conversation.isIncognito)
+        #expect(original.draft == "Keep this typed text")
+
+        await workspace.perform(.exitIncognito)
+        #expect(!workspace.isIncognito)
+        #expect(workspace.activeSession === original)
+        #expect(!original.conversation.isIncognito)
+        #expect(original.draft == "Keep this typed text")
+    }
+
     @Test("Pin, rename, mark unread, and delete update the list and the store")
     func conversationCommands() async throws {
         let older = ChatConversation(title: "Older", items: [.message(MessageItem(role: .user, text: "a"))], createdAt: Date(timeIntervalSince1970: 100))

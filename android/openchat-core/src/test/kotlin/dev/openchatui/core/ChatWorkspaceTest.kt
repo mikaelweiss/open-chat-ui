@@ -71,6 +71,27 @@ class ChatWorkspaceTest {
     }
 
     @Test
+    fun `toggling incognito on an empty chat keeps the active session and its unsent draft`() = runTest {
+        val store = InMemoryConversationStore()
+        val workspace = makeWorkspace(store)
+        workspace.perform(ChatWorkspaceCommand.NewSession())
+        val original = checkNotNull(workspace.activeSession.value)
+        original.draft.value = "Keep this typed text"
+
+        workspace.perform(ChatWorkspaceCommand.EnterIncognito)
+        assertTrue(workspace.isIncognito.value)
+        assertSame(original, workspace.activeSession.value)
+        assertTrue(original.conversation.value.isIncognito)
+        assertEquals("Keep this typed text", original.draft.value)
+
+        workspace.perform(ChatWorkspaceCommand.ExitIncognito)
+        assertFalse(workspace.isIncognito.value)
+        assertSame(original, workspace.activeSession.value)
+        assertFalse(original.conversation.value.isIncognito)
+        assertEquals("Keep this typed text", original.draft.value)
+    }
+
+    @Test
     fun `pin, rename, mark unread, and delete update the list and the store`() = runTest {
         val older = ChatConversation(title = "Older", items = listOf(userMessage("a")), createdAt = Instant.ofEpochSecond(100))
         val newer = ChatConversation(title = "Newer", items = listOf(userMessage("b")), createdAt = Instant.ofEpochSecond(200))

@@ -253,16 +253,39 @@ public class ChatWorkspace(
             ChatWorkspaceCommand.EnterIncognito -> {
                 incognitoState.value = true
                 selectedState.value = null
-                activate(ChatConversation(isIncognito = true))
+                val active = session
+                if (active != null && active.conversation.value.isEmpty && !active.isGenerating.value) {
+                    active.updateConversationMetadata {
+                        it.copy(
+                            isIncognito = true,
+                            projectId = null,
+                            isPinned = false,
+                            isUnread = false,
+                            previousResponseId = null,
+                            activeRunId = null,
+                            lastEventSequence = null,
+                        )
+                    }
+                    active.setProjectInstructions(null)
+                } else {
+                    val carriedDraft = active?.draft?.value.orEmpty()
+                    activate(ChatConversation(isIncognito = true))
+                    session?.draft?.value = carriedDraft
+                }
             }
 
             ChatWorkspaceCommand.ExitIncognito -> {
                 if (!incognitoState.value) return@withContext
-                // The Incognito conversation is discarded, never saved.
-                session?.send(ChatSessionCommand.StopGeneration)
                 incognitoState.value = false
-                activate(ChatConversation())
                 selectedState.value = null
+                val active = session
+                if (active != null && active.conversation.value.isEmpty && !active.isGenerating.value) {
+                    active.updateConversationMetadata { it.copy(isIncognito = false) }
+                } else {
+                    // The Incognito conversation is discarded, never saved.
+                    active?.send(ChatSessionCommand.StopGeneration)
+                    activate(ChatConversation())
+                }
             }
 
             is ChatWorkspaceCommand.TogglePin -> mutateConversation(command.id) { it.copy(isPinned = !it.isPinned) }
