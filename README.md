@@ -19,6 +19,20 @@ A modular, MIT-licensed native mobile AI chat framework for **iOS 26+ (SwiftUI)*
 | :---: | :---: | :---: |
 | ![Incognito session](docs/images/incognito.png) | ![Workspace sidebar](docs/images/sidebar.png) | ![Live endpoint and independent dictation/Read Aloud settings](docs/images/live-settings.png) |
 
+## Screenshots (Android)
+
+| Empty state | Inline camera | Privacy-preserving photos |
+| :---: | :---: | :---: |
+| ![Android empty state](docs/images/android/empty-state.png) | ![Android inline camera drawer](docs/images/android/inline-camera.png) | ![Android inline privacy-preserving photos drawer](docs/images/android/inline-photos.png) |
+
+| Native cards | Widgets & artifacts | Tool approval |
+| :---: | :---: | :---: |
+| ![Android native in-chat cards](docs/images/android/cards.png) | ![Android sandboxed widgets, artifacts, and files](docs/images/android/artifacts-and-widgets.png) | ![Android inline tool approval card](docs/images/android/tool-approval.png) |
+
+| Incognito | Workspace sidebar | Live endpoint & audio |
+| :---: | :---: | :---: |
+| ![Android incognito session](docs/images/android/incognito.png) | ![Android workspace sidebar](docs/images/android/sidebar.png) | ![Android live endpoint and independent dictation/Read Aloud settings](docs/images/android/live-settings.png) |
+
 ## Features
 
 - **Native iOS 26 Liquid Glass UI:** Dark-first editorial typography, floating glass navigation and composer chrome, collapsible reasoning summaries, grouped tool steps, inline tool approvals, Find in session, Conversation outline, and Activity sheet.
