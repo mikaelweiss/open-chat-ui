@@ -6,7 +6,7 @@ public struct ChatShellChrome {
     public var workspace: ChatWorkspace
     public var options: WorkspaceShellOptions
     public var openSidebar: @MainActor () -> Void
-    /// Shown under the idle composer on an empty or Incognito chat, for example the bottom tab bar.
+    /// Shown under the idle composer, for example the bottom tab bar. It steps aside while typing.
     public var bottomBar: AnyView?
 
     public init(workspace: ChatWorkspace, options: WorkspaceShellOptions, openSidebar: @escaping @MainActor () -> Void, bottomBar: AnyView? = nil) {

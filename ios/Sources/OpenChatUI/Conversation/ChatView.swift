@@ -59,8 +59,7 @@ public struct ChatView: View {
     }
 
     private var showsShellBottomBar: Bool {
-        // Incognito keeps the tab bar after the first turn, so the way out stays in view.
-        guard shellChrome?.bottomBar != nil, isEmpty || session.conversation.isIncognito else { return false }
+        guard shellChrome?.bottomBar != nil else { return false }
         return session.draft.isEmpty && screen.draftAttachments.isEmpty && screen.drawer == nil && !screen.isComposerFocused && !screen.isFindActive
     }
 
