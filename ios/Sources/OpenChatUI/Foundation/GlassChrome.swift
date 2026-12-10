@@ -147,7 +147,7 @@ struct ChatCard<Content: View>: View {
     }
 }
 
-/// A short transient message shown above the composer.
+/// A short transient message: a small centered glass capsule above the composer. Tap to dismiss.
 struct NoticeBanner: View {
     let message: String
     var onDismiss: () -> Void
@@ -155,23 +155,17 @@ struct NoticeBanner: View {
     @Environment(\.chatTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "info.circle")
-                .foregroundStyle(theme.secondaryTextColor)
+        Button(action: onDismiss) {
             Text(message)
-                .font(theme.captionFont)
+                .font(theme.bodyFont(size: 15))
                 .foregroundStyle(theme.primaryTextColor)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(theme.secondaryTextColor)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 11)
+                .glassEffect(.regular, in: .capsule)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: theme.radii.chip))
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .accessibilityHint("Dismisses this message")
     }
 }
