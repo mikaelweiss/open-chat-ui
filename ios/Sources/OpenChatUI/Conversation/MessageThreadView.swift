@@ -25,6 +25,7 @@ struct MessageThreadView: View {
     @State private var position = ScrollPosition(edge: .bottom)
 
     static let bottomID = "thread-bottom"
+    private nonisolated static let fadeClearance: CGFloat = 24
     private nonisolated static let coordinateSpace = "thread-content"
 
     private var registry: CapabilityViewRegistry { configuration.registry }
@@ -89,15 +90,17 @@ struct MessageThreadView: View {
                     .id(Self.bottomID)
             }
             .padding(.horizontal, 20)
-            // Clears the fade under the navigation bar, so the first message is never dimmed.
-            .padding(.top, 28)
+            .padding(.top, 4)
             .padding(.bottom, 12)
+            .openChatReadableColumn()
             .coordinateSpace(name: Self.coordinateSpace)
         }
+        // Clears the fade under the navigation bar, so neither the first message nor a just-sent one is dimmed.
+        .contentMargins(.top, Self.fadeClearance, for: .scrollContent)
         .scrollPosition($position)
         .scrollDismissesKeyboard(.interactively)
         .onScrollGeometryChange(for: Double.self) { geometry in
-            geometry.containerSize.height - 20
+            geometry.containerSize.height - Self.fadeClearance
         } action: { _, height in
             viewportHeight = height
         }

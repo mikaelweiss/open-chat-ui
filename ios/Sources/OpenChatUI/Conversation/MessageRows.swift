@@ -44,7 +44,7 @@ struct UserMessageBubble: View {
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .containerRelativeFrame(.horizontal, alignment: .trailing) { length, _ in
-            length * 0.8
+            min(length, openChatReadableWidth) * 0.8
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }

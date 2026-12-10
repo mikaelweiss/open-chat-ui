@@ -95,7 +95,16 @@ public struct ActivityShareSheet: UIViewControllerRepresentable {
 }
 #endif
 
+/// The widest the thread and composer grow, so lines stay readable on iPad and Mac.
+let openChatReadableWidth: CGFloat = 760
+
 extension View {
+    /// Centers content in a column no wider than `openChatReadableWidth`.
+    func openChatReadableColumn() -> some View {
+        frame(maxWidth: openChatReadableWidth)
+            .frame(maxWidth: .infinity)
+    }
+
     /// Inline navigation title on iOS; other platforms have one style.
     @ViewBuilder
     func openChatInlineNavigationTitle() -> some View {

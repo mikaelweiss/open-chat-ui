@@ -104,12 +104,86 @@ public struct ChatWorkspaceView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.customChatTheme) private var inheritedTheme
     @Environment(\.isOpenChatEnvironmentAdaptive) private var isInheritedAdaptive
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    /// Mac and iPad show the sidebar beside the chat. Narrow widths slide the chat aside to reveal it.
+    private var showsSidebarColumn: Bool {
+        guard options.contains(.sidebar) else { return false }
+        #if os(iOS)
+        return horizontalSizeClass == .regular
+        #else
+        return true
+        #endif
+    }
 
     private var theme: ChatTheme {
         configuration.resolvedTheme(for: colorScheme, inherited: inheritedTheme, isAdaptive: isInheritedAdaptive)
     }
 
     public var body: some View {
+        Group {
+            if showsSidebarColumn {
+                splitLayout
+            } else {
+                slidingLayout
+            }
+        }
+        .task {
+            guard !hasLoaded else { return }
+            hasLoaded = true
+            await workspace.load()
+            if workspace.activeSession == nil {
+                await workspace.perform(.newSession())
+            }
+            initialSessionID = workspace.activeSession.map { ObjectIdentifier($0) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active:
+                // The first load already happened in `.task`; later activations pick up outside changes.
+                guard hasLoaded else { return }
+                Task { await workspace.refresh() }
+            case .background:
+                Task { await workspace.detachActiveSession() }
+            default:
+                break
+            }
+        }
+        .onChange(of: workspace.selectedConversationID) { _, id in
+            // Opening a chat from outside the shell, such as a push notification tap, shows it.
+            guard id != nil else { return }
+            selectedTab = .chats
+            closeSidebar()
+        }
+        .openChatEnvironment(configuration)
+    }
+
+    private var splitLayout: some View {
+        NavigationSplitView {
+            WorkspaceSidebar(
+                workspace: workspace,
+                configuration: configuration,
+                options: options,
+                columnTab: $selectedTab,
+                onClose: {},
+                onOpenChat: { selectedTab = .chats }
+            )
+            .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 360)
+        } detail: {
+            // One page at a time: on the Mac, every live navigation stack adds its buttons to the window toolbar.
+            switch selectedTab {
+            case .chats: chatsContent
+            case .projects: projectsContent
+            case .artifacts: artifactsContent
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .tint(theme.accentColor)
+    }
+
+    private var slidingLayout: some View {
         GeometryReader { proxy in
             let sidebarWidth = max(0, proxy.size.width - Self.sidebarPeek)
             let progress = sidebarProgress(width: sidebarWidth)
@@ -174,34 +248,6 @@ public struct ChatWorkspaceView: View {
             }
             .simultaneousGesture(sidebarDragGesture(width: sidebarWidth), including: isSidebarOpen ? .all : .subviews)
         }
-        .task {
-            guard !hasLoaded else { return }
-            hasLoaded = true
-            await workspace.load()
-            if workspace.activeSession == nil {
-                await workspace.perform(.newSession())
-            }
-            initialSessionID = workspace.activeSession.map { ObjectIdentifier($0) }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            switch phase {
-            case .active:
-                // The first load already happened in `.task`; later activations pick up outside changes.
-                guard hasLoaded else { return }
-                Task { await workspace.refresh() }
-            case .background:
-                Task { await workspace.detachActiveSession() }
-            default:
-                break
-            }
-        }
-        .onChange(of: workspace.selectedConversationID) { _, id in
-            // Opening a chat from outside the shell, such as a push notification tap, shows it.
-            guard id != nil else { return }
-            selectedTab = .chats
-            closeSidebar()
-        }
-        .openChatEnvironment(configuration)
     }
 
     /// Every tab stays alive and only the selected one shows, like a native tab view, so switching
@@ -210,29 +256,38 @@ public struct ChatWorkspaceView: View {
         ZStack {
             tabLayer(.chats) { chatsContent }
             if options.contains(.projects) {
-                tabLayer(.projects) {
-                    ProjectsHubView(
-                        workspace: workspace,
-                        configuration: configuration,
-                        openSidebar: options.contains(.sidebar) ? { openSidebar() } : nil,
-                        bottomBar: tabBar
-                    ) {
-                        selectedTab = .chats
-                    }
-                }
+                tabLayer(.projects) { projectsContent }
             }
-            tabLayer(.artifacts) {
-                ArtifactsLibraryView(
-                    workspace: workspace,
-                    openSidebar: options.contains(.sidebar) ? { openSidebar() } : nil,
-                    bottomBar: tabBar
-                ) { conversationID, artifactID in
-                    workspace.send(.selectSession(conversationID))
-                    pendingArtifactID = artifactID
-                    selectedTab = .chats
-                }
-            }
+            tabLayer(.artifacts) { artifactsContent }
         }
+    }
+
+    private var projectsContent: some View {
+        ProjectsHubView(
+            workspace: workspace,
+            configuration: configuration,
+            openSidebar: sidebarButtonAction,
+            bottomBar: tabBar
+        ) {
+            selectedTab = .chats
+        }
+    }
+
+    private var artifactsContent: some View {
+        ArtifactsLibraryView(
+            workspace: workspace,
+            openSidebar: sidebarButtonAction,
+            bottomBar: tabBar
+        ) { conversationID, artifactID in
+            workspace.send(.selectSession(conversationID))
+            pendingArtifactID = artifactID
+            selectedTab = .chats
+        }
+    }
+
+    /// `nil` beside a sidebar column, which brings its own system toggle.
+    private var sidebarButtonAction: (() -> Void)? {
+        options.contains(.sidebar) && !showsSidebarColumn ? { openSidebar() } : nil
     }
 
     private func tabLayer<Content: View>(_ tab: WorkspaceTab, @ViewBuilder content: () -> Content) -> some View {
@@ -253,9 +308,9 @@ public struct ChatWorkspaceView: View {
                     configuration: configuration,
                     shellChrome: ChatShellChrome(
                         workspace: workspace,
-                        options: options,
+                        options: showsSidebarColumn ? options.subtracting(.sidebar) : options,
                         openSidebar: { openSidebar() },
-                        bottomBar: options.contains(.bottomBar) ? AnyView(bottomBar) : nil,
+                        bottomBar: tabBar,
                         pendingArtifactID: pendingArtifactID,
                         clearPendingArtifact: { pendingArtifactID = nil }
                     ),
@@ -281,7 +336,7 @@ public struct ChatWorkspaceView: View {
     }
 
     private var tabBar: AnyView? {
-        options.contains(.bottomBar) ? AnyView(bottomBar) : nil
+        options.contains(.bottomBar) && !showsSidebarColumn ? AnyView(bottomBar) : nil
     }
 
     private var bottomBar: some View {

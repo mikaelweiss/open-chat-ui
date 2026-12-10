@@ -1,11 +1,15 @@
 import Foundation
 import SwiftUI
 
-/// Sliding sidebar: serif brand title, Pinned (projects and chats), Recents, and a docked bottom bar.
+/// The workspace sidebar: Pinned (projects and chats) and Recents. On phones it slides in with the brand
+/// title and a docked bottom bar. As a column on iPad and Mac, it also switches pages and uses the
+/// system's sidebar search.
 struct WorkspaceSidebar: View {
     let workspace: ChatWorkspace
     let configuration: OpenChatConfiguration
     let options: WorkspaceShellOptions
+    /// The page shown beside the sidebar, when the sidebar is a column.
+    var columnTab: Binding<WorkspaceTab>?
     let onClose: () -> Void
     let onOpenChat: () -> Void
 
@@ -32,34 +36,29 @@ struct WorkspaceSidebar: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(brand.appName)
-                .font(theme.brandTitleFont)
-                .foregroundStyle(theme.primaryTextColor)
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 12)
-
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    if isSearching {
-                        searchResults
-                    } else {
-                        if !pinnedChats.isEmpty || !pinnedProjects.isEmpty {
-                            pinnedSection
-                        }
-                        recentsSection
-                    }
+        Group {
+            if columnTab != nil {
+                list
+                    .safeAreaBar(edge: .bottom, spacing: 0) { columnSettings }
+                    .searchable(text: $searchText, placement: .sidebar, prompt: "Search")
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .background(theme.surfaceColor.ignoresSafeArea())
+                    #endif
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(brand.appName)
+                        .font(theme.brandTitleFont)
+                        .foregroundStyle(theme.primaryTextColor)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                    list
+                    bottomBar
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 16)
+                .frame(maxHeight: .infinity)
+                .background(theme.canvasColor.ignoresSafeArea())
             }
-            .scrollDismissesKeyboard(.interactively)
-
-            bottomBar
         }
-        .frame(maxHeight: .infinity)
-        .background(theme.canvasColor.ignoresSafeArea())
         .onChange(of: searchText) { _, query in
             workspace.send(.searchSessions(query))
         }
@@ -81,6 +80,73 @@ struct WorkspaceSidebar: View {
             }
             .openChatEnvironment(configuration)
             .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var list: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                if isSearching {
+                    searchResults
+                } else {
+                    if let columnTab {
+                        columnPages(columnTab)
+                    }
+                    if !pinnedChats.isEmpty || !pinnedProjects.isEmpty {
+                        pinnedSection
+                    }
+                    recentsSection
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 16)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    // MARK: Column
+
+    private func columnPages(_ tab: Binding<WorkspaceTab>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            columnRow("New chat", systemImage: "square.and.pencil", isSelected: false) {
+                workspace.send(.newSession())
+                onOpenChat()
+            }
+            ForEach(WorkspaceTab.allCases.filter { $0 != .chats && (options.contains(.projects) || $0 != .projects) }) { page in
+                columnRow(page.title, systemImage: page.systemImage, isSelected: tab.wrappedValue == page) {
+                    tab.wrappedValue = page
+                }
+            }
+        }
+        .padding(.bottom, 12)
+    }
+
+    private func columnRow(_ title: String, systemImage: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .foregroundStyle(theme.secondaryTextColor)
+                    .frame(width: 22)
+                Text(title)
+                    .font(theme.bodyFont)
+                    .foregroundStyle(theme.primaryTextColor)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, Self.rowVerticalPadding)
+            .background(isSelected ? theme.primaryTextColor.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: theme.radii.chip, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var columnSettings: some View {
+        if let openSettings = configuration.onOpenSettings {
+            columnRow("Settings", systemImage: "gearshape", isSelected: false) { openSettings() }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
         }
     }
 
@@ -141,8 +207,12 @@ struct WorkspaceSidebar: View {
         .buttonStyle(.plain)
     }
 
-    /// Rows are about 48pt tall, like the system's comfortable list rows.
+    /// Touch rows are about 48pt tall, like the system's comfortable list rows. Mac rows are denser.
+    #if os(macOS)
+    private static let rowVerticalPadding: CGFloat = 6
+    #else
     private static let rowVerticalPadding: CGFloat = 13
+    #endif
 
     private var recentsSection: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -266,7 +336,8 @@ struct WorkspaceSidebar: View {
     }
 
     private func conversationRow(_ conversation: ChatConversation, systemImage: String? = nil) -> some View {
-        let isSelected = workspace.selectedConversationID == conversation.id && !workspace.isIncognito
+        let isSelected = workspace.selectedConversationID == conversation.id && !workspace.isIncognito && (columnTab?.wrappedValue ?? .chats) == .chats
+        let selectionColor = columnTab == nil ? theme.elevatedSurfaceColor : theme.primaryTextColor.opacity(0.08)
         return Button {
             workspace.send(.selectSession(conversation.id))
             onOpenChat()
@@ -296,7 +367,7 @@ struct WorkspaceSidebar: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, Self.rowVerticalPadding)
-            .background(isSelected ? theme.elevatedSurfaceColor : Color.clear, in: RoundedRectangle(cornerRadius: theme.radii.chip, style: .continuous))
+            .background(isSelected ? selectionColor : Color.clear, in: RoundedRectangle(cornerRadius: theme.radii.chip, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

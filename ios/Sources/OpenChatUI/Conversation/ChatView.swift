@@ -105,6 +105,7 @@ public struct ChatView: View {
         .tint(theme.primaryTextColor)
         .safeAreaBar(edge: .bottom, spacing: 0) {
             bottomStack
+                .openChatReadableColumn()
         }
         .overlay(alignment: .bottom) {
             // The tab bar stays at the bottom of the screen, under the keyboard, while the composer
@@ -169,12 +170,13 @@ public struct ChatView: View {
             context.theme = theme
         }
         .task(id: shellChrome?.pendingArtifactID) {
-            guard let artifactID = shellChrome?.pendingArtifactID else { return }
-            shellChrome?.clearPendingArtifact()
+            // The chat being switched away from sees the request first and leaves it for the artifact's own chat.
+            guard let artifactID = shellChrome?.pendingArtifactID,
+                  let artifact = session.activityItems.first(where: { $0.id == artifactID }) else { return }
             try? await Task.sleep(for: .milliseconds(250))
-            if let artifact = session.activityItems.first(where: { $0.id == artifactID }) {
-                screen.fullScreenArtifact = artifact
-            }
+            guard !Task.isCancelled else { return }
+            screen.fullScreenArtifact = artifact
+            shellChrome?.clearPendingArtifact()
         }
         .task {
             guard initialSheet != nil || initialArtifactID != nil else { return }
