@@ -179,19 +179,25 @@ public struct ChatView: View {
 
     // MARK: Empty state
 
+    /// A scroll view even with nothing to scroll, so a downward swipe dismisses the keyboard here too.
     private var emptyState: some View {
-        VStack(spacing: 18) {
-            if brand.mark != .none {
-                OpenChatBrandMark(size: 44)
+        ScrollView {
+            VStack(spacing: 18) {
+                if brand.mark != .none {
+                    OpenChatBrandMark(size: 44)
+                }
+                Text(brand.resolvedGreeting(at: greetingDate))
+                    .font(theme.greetingFont)
+                    .foregroundStyle(theme.primaryTextColor)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
             }
-            Text(brand.resolvedGreeting(at: greetingDate))
-                .font(theme.greetingFont)
-                .foregroundStyle(theme.primaryTextColor)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+            .frame(maxWidth: .infinity)
+            .containerRelativeFrame(.vertical)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
+        .scrollBounceBehavior(.always, axes: .vertical)
+        .scrollDismissesKeyboard(.interactively)
+        .scrollIndicators(.hidden)
         .onAppear { greetingDate = Date() }
     }
 
