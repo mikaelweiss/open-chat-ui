@@ -664,7 +664,7 @@ public final class ChatSession {
                     reasoning.completedAt = reasoning.completedAt ?? Date()
                 }
                 // Empty reasoning is dropped unless it carries encrypted content to round-trip.
-                guard reasoning.hasVisibleContent || reasoning.encryptedContent != nil else { continue }
+                guard reasoning.hasVisibleContent || reasoning.encryptedContent != nil || reasoning.providerItem != nil else { continue }
                 kept.append(.reasoning(reasoning))
             case .toolCall(let call):
                 // A call whose arguments never finished can't be answered; drop it.
