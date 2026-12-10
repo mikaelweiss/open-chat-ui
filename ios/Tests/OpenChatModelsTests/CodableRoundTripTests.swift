@@ -148,4 +148,18 @@ struct CodableRoundTripTests {
         #expect(title.count <= 49)
         #expect(title.hasSuffix("…"))
     }
+
+    @Test("Model lists without the newer fields decode with defaults")
+    func modelDescriptorDefaults() throws {
+        let json = #"{"id":"m","displayName":"Model","supportsReasoning":true}"#
+        let model = try JSONDecoder().decode(ModelDescriptor.self, from: Data(json.utf8))
+        #expect(model.isFeatured)
+        #expect(model.notice == nil)
+        #expect(model.reasoningEfforts == [.low, .medium, .high])
+        #expect(model.supportsTools)
+
+        let featuredOff = ModelDescriptor(id: "o", displayName: "Old", isFeatured: false, notice: "Going away", reasoningEfforts: [.high])
+        let roundTripped = try JSONDecoder().decode(ModelDescriptor.self, from: JSONEncoder().encode(featuredOff))
+        #expect(roundTripped == featuredOff)
+    }
 }

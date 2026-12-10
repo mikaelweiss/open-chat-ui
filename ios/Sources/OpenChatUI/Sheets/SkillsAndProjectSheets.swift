@@ -20,23 +20,23 @@ struct SkillsSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: "Skills", search: $query, searchPrompt: "Search skills") {
+        OpenChatSheet(title: "Skills", search: $query, searchPrompt: "Search skills") {
             if session.configuration.skills.isEmpty {
-                SheetSection {
-                    SheetRow(title: "No skills are set up in this app.")
+                OpenChatSheetSection {
+                    OpenChatSheetRow(title: "No skills are set up in this app.")
                 }
             } else if skills.isEmpty {
-                SheetSection {
-                    SheetRow(title: "No skills match your search.")
+                OpenChatSheetSection {
+                    OpenChatSheetRow(title: "No skills match your search.")
                 }
             } else {
-                SheetSection {
+                OpenChatSheetSection {
                     ForEach(Array(skills.enumerated()), id: \.element.id) { index, skill in
-                        if index > 0 { SheetDivider() }
+                        if index > 0 { OpenChatSheetDivider() }
                         Button {
                             selectedSkill = skill
                         } label: {
-                            SheetRow(systemImage: "sparkles", title: skill.name, subtitle: skill.summary) {
+                            OpenChatSheetRow(systemImage: "sparkles", title: skill.name, subtitle: skill.summary) {
                                 if skill.isEnabled {
                                     Text("Added")
                                         .font(theme.captionFont)
@@ -75,7 +75,7 @@ struct SkillDetailSheet: View {
     @Environment(\.chatTheme) private var theme
 
     var body: some View {
-        SheetScaffold(title: skill.name) {
+        OpenChatSheet(title: skill.name) {
             Text(SkillChip.slug(for: skill))
                 .font(theme.captionFont.weight(.medium))
                 .foregroundStyle(theme.accentColor)
@@ -112,26 +112,26 @@ struct ProjectPickerSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: currentProjectID == nil ? "Add to project" : "Change project", search: $query, searchPrompt: "Search projects") {
+        OpenChatSheet(title: currentProjectID == nil ? "Add to project" : "Change project", search: $query, searchPrompt: "Search projects") {
 
-            SheetSection {
+            OpenChatSheetSection {
                 Button {
                     isCreating = true
                 } label: {
-                    SheetRow(systemImage: "plus", title: "Create a project")
+                    OpenChatSheetRow(systemImage: "plus", title: "Create a project")
                 }
                 .buttonStyle(.plain)
             }
 
             if !projects.isEmpty {
-                SheetSection("Projects") {
+                OpenChatSheetSection("Projects") {
                     ForEach(Array(projects.enumerated()), id: \.element.id) { index, project in
-                        if index > 0 { SheetDivider() }
+                        if index > 0 { OpenChatSheetDivider() }
                         Button {
                             onSelect(project.id)
                             dismiss()
                         } label: {
-                            SheetRow(systemImage: "folder", title: project.name) {
+                            OpenChatSheetRow(systemImage: "folder", title: project.name) {
                                 SelectionCheckmark(isSelected: project.id == currentProjectID)
                             }
                         }
@@ -139,18 +139,18 @@ struct ProjectPickerSheet: View {
                     }
                 }
             } else if !workspace.activeProjects.isEmpty {
-                SheetSection {
-                    SheetRow(title: "No projects match your search.")
+                OpenChatSheetSection {
+                    OpenChatSheetRow(title: "No projects match your search.")
                 }
             }
 
             if currentProjectID != nil {
-                SheetSection {
+                OpenChatSheetSection {
                     Button {
                         onSelect(nil)
                         dismiss()
                     } label: {
-                        SheetRow(systemImage: "folder.badge.minus", title: "Remove from project")
+                        OpenChatSheetRow(systemImage: "folder.badge.minus", title: "Remove from project")
                     }
                     .buttonStyle(.plain)
                 }

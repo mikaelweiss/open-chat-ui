@@ -117,6 +117,12 @@ public struct ModelDescriptor: Sendable, Hashable, Codable, Identifiable {
     public var supportsFiles: Bool
     public var contextWindow: Int?
     public var defaultReasoningEffort: ReasoningEffort?
+    /// Listed first in the model picker. Other models sit under "More models".
+    public var isFeatured: Bool
+    /// A short note under the name, such as when the model is going away.
+    public var notice: String?
+    /// The effort levels this model accepts, lowest first.
+    public var reasoningEfforts: [ReasoningEffort]
 
     public init(
         id: String,
@@ -127,7 +133,10 @@ public struct ModelDescriptor: Sendable, Hashable, Codable, Identifiable {
         supportsImages: Bool = false,
         supportsFiles: Bool = false,
         contextWindow: Int? = nil,
-        defaultReasoningEffort: ReasoningEffort? = nil
+        defaultReasoningEffort: ReasoningEffort? = nil,
+        isFeatured: Bool = true,
+        notice: String? = nil,
+        reasoningEfforts: [ReasoningEffort] = [.low, .medium, .high]
     ) {
         self.id = id
         self.displayName = displayName
@@ -138,6 +147,33 @@ public struct ModelDescriptor: Sendable, Hashable, Codable, Identifiable {
         self.supportsFiles = supportsFiles
         self.contextWindow = contextWindow
         self.defaultReasoningEffort = defaultReasoningEffort
+        self.isFeatured = isFeatured
+        self.notice = notice
+        self.reasoningEfforts = reasoningEfforts
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, displayName, summary, supportsReasoning, supportsTools, supportsImages, supportsFiles
+        case contextWindow, defaultReasoningEffort, isFeatured, notice, reasoningEfforts
+    }
+
+    /// Missing fields take their defaults, so partial model lists still decode.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            displayName: try container.decode(String.self, forKey: .displayName),
+            summary: try container.decodeIfPresent(String.self, forKey: .summary),
+            supportsReasoning: try container.decodeIfPresent(Bool.self, forKey: .supportsReasoning) ?? false,
+            supportsTools: try container.decodeIfPresent(Bool.self, forKey: .supportsTools) ?? true,
+            supportsImages: try container.decodeIfPresent(Bool.self, forKey: .supportsImages) ?? false,
+            supportsFiles: try container.decodeIfPresent(Bool.self, forKey: .supportsFiles) ?? false,
+            contextWindow: try container.decodeIfPresent(Int.self, forKey: .contextWindow),
+            defaultReasoningEffort: try container.decodeIfPresent(ReasoningEffort.self, forKey: .defaultReasoningEffort),
+            isFeatured: try container.decodeIfPresent(Bool.self, forKey: .isFeatured) ?? true,
+            notice: try container.decodeIfPresent(String.self, forKey: .notice),
+            reasoningEfforts: try container.decodeIfPresent([ReasoningEffort].self, forKey: .reasoningEfforts) ?? [.low, .medium, .high]
+        )
     }
 }
 

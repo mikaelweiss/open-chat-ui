@@ -3,7 +3,7 @@ import SwiftUI
 /// Sheet page on a native navigation stack: inline title, system Close (or Back when pushed), and the
 /// system scroll edge blur under the bar. A root page owns its stack, so pushed pages and
 /// `NavigationLink`s inside it work without the presenter adding one.
-struct SheetScaffold<Content: View, Trailing: View>: View {
+public struct OpenChatSheet<Content: View, Trailing: View>: View {
     let title: String
     /// Defaults to dismissing the sheet.
     var onClose: (@MainActor () -> Void)?
@@ -18,7 +18,7 @@ struct SheetScaffold<Content: View, Trailing: View>: View {
     @Environment(\.chatTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
-    init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content, @ViewBuilder trailing: @escaping () -> Trailing) {
+    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content, @ViewBuilder trailing: @escaping () -> Trailing) {
         self.title = title
         self.onClose = onClose
         self.isPushed = isPushed
@@ -28,7 +28,7 @@ struct SheetScaffold<Content: View, Trailing: View>: View {
         self.trailing = trailing
     }
 
-    var body: some View {
+    public var body: some View {
         if isPushed {
             page
         } else {
@@ -68,8 +68,8 @@ struct SheetScaffold<Content: View, Trailing: View>: View {
     }
 }
 
-extension SheetScaffold where Trailing == EmptyView {
-    init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content) {
+extension OpenChatSheet where Trailing == EmptyView {
+    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content) {
         self.init(title: title, onClose: onClose, isPushed: isPushed, search: search, searchPrompt: searchPrompt, content: content) { EmptyView() }
     }
 }
@@ -93,20 +93,20 @@ private struct OptionalSearch: ViewModifier {
 }
 
 /// A titled group of rows on a rounded card.
-struct SheetSection<Content: View>: View {
+public struct OpenChatSheetSection<Content: View>: View {
     var title: String?
     var footer: String?
     @ViewBuilder var content: () -> Content
 
     @Environment(\.chatTheme) private var theme
 
-    init(_ title: String? = nil, footer: String? = nil, @ViewBuilder content: @escaping () -> Content) {
+    public init(_ title: String? = nil, footer: String? = nil, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.footer = footer
         self.content = content
     }
 
-    var body: some View {
+    public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let title {
                 Text(title)
@@ -132,10 +132,12 @@ struct SheetSection<Content: View>: View {
     }
 }
 
-struct SheetDivider: View {
+public struct OpenChatSheetDivider: View {
+    public init() {}
+
     @Environment(\.chatTheme) private var theme
 
-    var body: some View {
+    public var body: some View {
         Rectangle()
             .fill(theme.hairlineColor)
             .frame(height: 1)
@@ -144,15 +146,22 @@ struct SheetDivider: View {
 }
 
 /// Icon, title, optional subtitle, and a trailing accessory.
-struct SheetRow<Accessory: View>: View {
+public struct OpenChatSheetRow<Accessory: View>: View {
     var systemImage: String?
     let title: String
     var subtitle: String?
     @ViewBuilder var accessory: () -> Accessory
 
+    public init(systemImage: String? = nil, title: String, subtitle: String? = nil, @ViewBuilder accessory: @escaping () -> Accessory) {
+        self.systemImage = systemImage
+        self.title = title
+        self.subtitle = subtitle
+        self.accessory = accessory
+    }
+
     @Environment(\.chatTheme) private var theme
 
-    var body: some View {
+    public var body: some View {
         HStack(spacing: 12) {
             if let systemImage {
                 Image(systemName: systemImage)
@@ -181,29 +190,35 @@ struct SheetRow<Accessory: View>: View {
     }
 }
 
-extension SheetRow where Accessory == EmptyView {
-    init(systemImage: String? = nil, title: String, subtitle: String? = nil) {
+extension OpenChatSheetRow where Accessory == EmptyView {
+    public init(systemImage: String? = nil, title: String, subtitle: String? = nil) {
         self.init(systemImage: systemImage, title: title, subtitle: subtitle) { EmptyView() }
     }
 }
 
 /// Trailing chevron for rows that open a detail page.
-struct DisclosureChevron: View {
+public struct DisclosureChevron: View {
+    public init() {}
+
     @Environment(\.chatTheme) private var theme
 
-    var body: some View {
+    public var body: some View {
         Image(systemName: "chevron.right")
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(theme.mutedTextColor)
     }
 }
 
-struct SelectionCheckmark: View {
+public struct SelectionCheckmark: View {
     let isSelected: Bool
+
+    public init(isSelected: Bool) {
+        self.isSelected = isSelected
+    }
 
     @Environment(\.chatTheme) private var theme
 
-    var body: some View {
+    public var body: some View {
         Image(systemName: "checkmark")
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(theme.accentColor)

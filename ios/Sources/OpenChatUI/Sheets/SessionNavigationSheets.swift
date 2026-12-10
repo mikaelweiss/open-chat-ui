@@ -93,15 +93,15 @@ struct ConversationOutlineSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: "Conversation outline", search: $query, searchPrompt: "Words from a message") {
+        OpenChatSheet(title: "Conversation outline", search: $query, searchPrompt: "Words from a message") {
             if entries.isEmpty {
-                SheetSection {
-                    SheetRow(title: session.outline.isEmpty ? "Nothing to show yet." : "No turns match your search.")
+                OpenChatSheetSection {
+                    OpenChatSheetRow(title: session.outline.isEmpty ? "Nothing to show yet." : "No turns match your search.")
                 }
             } else {
-                SheetSection {
+                OpenChatSheetSection {
                     ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        if index > 0 { SheetDivider() }
+                        if index > 0 { OpenChatSheetDivider() }
                         Button {
                             onJump(entry.itemID)
                             dismiss()
@@ -154,10 +154,10 @@ struct ActivitySheet: View {
     private var others: [ArtifactItem] { artifacts.filter { $0.kind != .file } }
 
     var body: some View {
-        SheetScaffold(title: "Activity") {
+        OpenChatSheet(title: "Activity") {
             if artifacts.isEmpty {
-                SheetSection {
-                    SheetRow(title: "No artifacts or files in this chat yet.")
+                OpenChatSheetSection {
+                    OpenChatSheetRow(title: "No artifacts or files in this chat yet.")
                 }
             }
             if !others.isEmpty {
@@ -187,14 +187,14 @@ struct ActivitySheet: View {
     }
 
     private func section(_ title: String, items: [ArtifactItem]) -> some View {
-        SheetSection(title) {
+        OpenChatSheetSection(title) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, artifact in
-                if index > 0 { SheetDivider() }
+                if index > 0 { OpenChatSheetDivider() }
                 Button {
                     onOpen(artifact)
                     dismiss()
                 } label: {
-                    SheetRow(systemImage: ArtifactExport.systemImage(for: artifact), title: artifact.title, subtitle: ArtifactExport.subtitle(for: artifact)) {
+                    OpenChatSheetRow(systemImage: ArtifactExport.systemImage(for: artifact), title: artifact.title, subtitle: ArtifactExport.subtitle(for: artifact)) {
                         DisclosureChevron()
                     }
                 }

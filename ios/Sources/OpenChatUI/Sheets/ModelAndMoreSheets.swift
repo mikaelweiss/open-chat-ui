@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// "Model" sheet: model list with one-line descriptions, then the Effort picker.
+/// "Model" sheet: featured models with one-line descriptions, then Effort and More models rows that
+/// open their own pages.
 struct ModelSelectorSheet: View {
     let session: ChatSession
     let configuration: OpenChatConfiguration
@@ -8,51 +9,135 @@ struct ModelSelectorSheet: View {
     @Environment(\.chatTheme) private var theme
 
     private var selectedModelID: String { session.configuration.model }
-
-    private var selectedModel: ModelDescriptor? {
-        configuration.model(withID: selectedModelID)
-    }
-
-    private var effortBinding: Binding<ReasoningEffort> {
-        Binding(
-            get: {
-                let effort = session.configuration.reasoningEffort ?? .medium
-                return effort == .none ? .low : effort
-            },
-            set: { session.send(.setReasoningEffort($0)) }
-        )
-    }
+    private var selectedModel: ModelDescriptor? { configuration.model(withID: selectedModelID) }
+    private var featured: [ModelDescriptor] { configuration.availableModels.filter(\.isFeatured) }
+    private var others: [ModelDescriptor] { configuration.availableModels.filter { !$0.isFeatured } }
 
     var body: some View {
-        SheetScaffold(title: "Model") {
-            SheetSection {
-                ForEach(Array(configuration.availableModels.enumerated()), id: \.element.id) { index, model in
-                    if index > 0 { SheetDivider() }
-                    Button {
-                        session.send(.setModel(model.id))
-                        if !model.supportsReasoning {
-                            session.send(.setReasoningEffort(nil))
-                        } else if session.configuration.reasoningEffort == nil, let effort = model.defaultReasoningEffort {
-                            session.send(.setReasoningEffort(effort))
-                        }
+        OpenChatSheet(title: "Model") {
+            OpenChatSheetSection {
+                ModelRows(models: featured, session: session)
+            }
+
+            if let model = selectedModel, model.supportsReasoning, !model.reasoningEfforts.isEmpty {
+                OpenChatSheetSection {
+                    NavigationLink {
+                        EffortPage(session: session, model: model)
                     } label: {
-                        SheetRow(title: model.displayName, subtitle: model.summary) {
-                            SelectionCheckmark(isSelected: model.id == selectedModelID)
+                        OpenChatSheetRow(title: "Effort") {
+                            HStack(spacing: 8) {
+                                Text(ModelPicker.currentEffort(session: session, model: model).displayName)
+                                    .font(theme.bodyFont)
+                                    .foregroundStyle(theme.mutedTextColor)
+                                DisclosureChevron()
+                            }
                         }
                     }
                     .buttonStyle(.plain)
                 }
             }
 
-            if selectedModel?.supportsReasoning ?? true {
-                SheetSection("Effort", footer: "Higher effort thinks longer before answering.") {
-                    Picker("Effort", selection: effortBinding) {
-                        Text("Low").tag(ReasoningEffort.low)
-                        Text("Medium").tag(ReasoningEffort.medium)
-                        Text("High").tag(ReasoningEffort.high)
+            if !others.isEmpty {
+                OpenChatSheetSection {
+                    NavigationLink {
+                        OpenChatSheet(title: "More models", isPushed: true) {
+                            OpenChatSheetSection {
+                                ModelRows(models: others, session: session)
+                            }
+                        }
+                    } label: {
+                        OpenChatSheetRow(title: "More models") {
+                            DisclosureChevron()
+                        }
                     }
-                    .pickerStyle(.segmented)
-                    .padding(12)
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+/// Selecting a model and reading its effort, shared by the Model, More models, and Effort pages.
+enum ModelPicker {
+    @MainActor
+    static func select(_ model: ModelDescriptor, in session: ChatSession) {
+        session.send(.setModel(model.id))
+        guard model.supportsReasoning else {
+            session.send(.setReasoningEffort(nil))
+            return
+        }
+        if let current = session.configuration.reasoningEffort, model.reasoningEfforts.contains(current) { return }
+        session.send(.setReasoningEffort(model.defaultReasoningEffort ?? model.reasoningEfforts.first))
+    }
+
+    /// The session's effort if this model accepts it, else the model's default.
+    @MainActor
+    static func currentEffort(session: ChatSession, model: ModelDescriptor) -> ReasoningEffort {
+        if let effort = session.configuration.reasoningEffort, model.reasoningEfforts.contains(effort) {
+            return effort
+        }
+        return model.defaultReasoningEffort ?? model.reasoningEfforts.first ?? .medium
+    }
+}
+
+/// Model rows: name, description or notice, and a checkmark on the selected one.
+private struct ModelRows: View {
+    let models: [ModelDescriptor]
+    let session: ChatSession
+
+    var body: some View {
+        ForEach(Array(models.enumerated()), id: \.element.id) { index, model in
+            if index > 0 { OpenChatSheetDivider() }
+            Button {
+                ModelPicker.select(model, in: session)
+            } label: {
+                OpenChatSheetRow(title: model.displayName, subtitle: model.notice ?? model.summary) {
+                    SelectionCheckmark(isSelected: model.id == session.configuration.model)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// "Effort": the model's levels, its default marked Recommended. Picking one goes back.
+private struct EffortPage: View {
+    let session: ChatSession
+    let model: ModelDescriptor
+
+    @Environment(\.chatTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let current = ModelPicker.currentEffort(session: session, model: model)
+        OpenChatSheet(title: "Effort", isPushed: true) {
+            OpenChatSheetSection(footer: "Higher effort gives more thorough answers but takes longer.") {
+                ForEach(Array(model.reasoningEfforts.enumerated()), id: \.element) { index, effort in
+                    if index > 0 { OpenChatSheetDivider() }
+                    Button {
+                        session.send(.setReasoningEffort(effort))
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(effort.displayName)
+                                .font(theme.bodyFont)
+                                .foregroundStyle(theme.primaryTextColor)
+                            if effort == model.defaultReasoningEffort {
+                                Text("Recommended")
+                                    .font(theme.captionFont.weight(.medium))
+                                    .foregroundStyle(theme.secondaryTextColor)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(theme.elevatedSurfaceColor, in: Capsule())
+                            }
+                            Spacer(minLength: 8)
+                            SelectionCheckmark(isSelected: effort == current)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -69,9 +154,9 @@ struct MoreOptionsSheet: View {
 
     var body: some View {
         @Bindable var preferences = configuration.preferences
-        SheetScaffold(title: "More") {
-                SheetSection {
-                    SheetRow(
+        OpenChatSheet(title: "More") {
+                OpenChatSheetSection {
+                    OpenChatSheetRow(
                         systemImage: "magnifyingglass.circle",
                         title: "Research",
                         subtitle: configuration.features.research ? "Searches more sources before answering." : "Not available in this app."
@@ -80,8 +165,8 @@ struct MoreOptionsSheet: View {
                             .labelsHidden()
                             .disabled(!configuration.features.research)
                     }
-                    SheetDivider()
-                    SheetRow(
+                    OpenChatSheetDivider()
+                    OpenChatSheetRow(
                         systemImage: "brain",
                         title: "Memory",
                         subtitle: configuration.features.memory ? "\(brand.assistantName) can use details from past chats." : "Not available in this app."
@@ -92,8 +177,8 @@ struct MoreOptionsSheet: View {
                     }
                 }
 
-                SheetSection {
-                    SheetRow(
+                OpenChatSheetSection {
+                    OpenChatSheetRow(
                         systemImage: "hand.raised",
                         title: "Permission",
                         subtitle: preferences.permissionMode == .auto ? "Tools follow their own settings." : "Ask before any tool runs."
@@ -106,11 +191,11 @@ struct MoreOptionsSheet: View {
                         .labelsHidden()
                         .pickerStyle(.menu)
                     }
-                    SheetDivider()
+                    OpenChatSheetDivider()
                     NavigationLink {
                         DevicesView(configuration: configuration)
                     } label: {
-                        SheetRow(systemImage: "iphone", title: "Devices", subtitle: "Connectors that use data on this device") {
+                        OpenChatSheetRow(systemImage: "iphone", title: "Devices", subtitle: "Connectors that use data on this device") {
                             DisclosureChevron()
                         }
                     }
@@ -132,16 +217,16 @@ struct DevicesView: View {
     }
 
     var body: some View {
-        SheetScaffold(title: "Devices", isPushed: true) {
+        OpenChatSheet(title: "Devices", isPushed: true) {
             if deviceConnectors.isEmpty {
-                SheetSection {
-                    SheetRow(title: "No device connectors", subtitle: "This app doesn't use data from this device.")
+                OpenChatSheetSection {
+                    OpenChatSheetRow(title: "No device connectors", subtitle: "This app doesn't use data from this device.")
                 }
             } else {
-                SheetSection("On this device", footer: "Change permissions in Connectors.") {
+                OpenChatSheetSection("On this device", footer: "Change permissions in Connectors.") {
                     ForEach(Array(deviceConnectors.enumerated()), id: \.element.id) { index, connector in
-                        if index > 0 { SheetDivider() }
-                        SheetRow(
+                        if index > 0 { OpenChatSheetDivider() }
+                        OpenChatSheetRow(
                             systemImage: connector.systemImage,
                             title: connector.displayName,
                             subtitle: ConnectorPolicyText.label(for: ConnectorPolicyText.currentPolicy(for: connector, configuration: configuration))

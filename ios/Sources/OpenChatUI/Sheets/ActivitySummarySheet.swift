@@ -63,7 +63,7 @@ struct ActivitySummarySheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: "Summary") {
+        OpenChatSheet(title: "Summary") {
             let items = timeline
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in

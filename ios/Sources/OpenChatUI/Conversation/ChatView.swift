@@ -308,7 +308,7 @@ public struct ChatView: View {
             ActivitySummarySheet(session: session, rowID: rowID, configuration: configuration)
                 .presentationDetents([.medium, .large])
         case .capability(let title, let content):
-            SheetScaffold(title: title) {
+            OpenChatSheet(title: title) {
                 content
             }
             .presentationDetents([.medium, .large])
@@ -354,7 +354,7 @@ public struct ChatView: View {
         if let view = configuration.registry.fullScreenArtifactView(for: artifact, context: context, dismiss: dismiss) {
             view
         } else {
-            SheetScaffold(title: artifact.title, onClose: dismiss) {
+            OpenChatSheet(title: artifact.title, onClose: dismiss) {
                 ArtifactFallbackCard(artifact: artifact)
             }
         }
@@ -433,7 +433,7 @@ struct ShareSheetContent: View {
         case .url(let url): ActivityShareSheet(items: [url])
         }
         #else
-        SheetScaffold(title: "Share") {
+        OpenChatSheet(title: "Share") {
             switch item {
             case .text(let text): ShareLink(item: text)
             case .url(let url): ShareLink(item: url)

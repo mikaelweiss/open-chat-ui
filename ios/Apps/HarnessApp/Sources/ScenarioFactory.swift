@@ -168,6 +168,21 @@ enum ScenarioFactory {
             displayName: "Quick",
             summary: "Shortest replies for simple tasks",
             supportsImages: true
+        ),
+        ModelDescriptor(
+            id: "mock-standard-previous",
+            displayName: "Standard (previous)",
+            supportsReasoning: true,
+            defaultReasoningEffort: .medium,
+            isFeatured: false
+        ),
+        ModelDescriptor(
+            id: "mock-deep-previous",
+            displayName: "Deep (previous)",
+            supportsReasoning: true,
+            defaultReasoningEffort: .high,
+            isFeatured: false,
+            notice: "Available until December 31. Switch to Deep."
         )
     ]
 

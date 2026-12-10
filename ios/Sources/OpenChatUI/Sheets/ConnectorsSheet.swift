@@ -41,11 +41,11 @@ struct ConnectorsSheet: View {
 
     var body: some View {
         @Bindable var preferences = self.preferences
-        SheetScaffold(title: "Connectors") {
-                SheetSection(footer: configuration.features.connectorDiscovery
+        OpenChatSheet(title: "Connectors") {
+                OpenChatSheetSection(footer: configuration.features.connectorDiscovery
                     ? "Suggests connectors that could help with a request."
                     : "Connector discovery isn't available in this app.") {
-                    SheetRow(systemImage: "sparkle.magnifyingglass", title: "Connector discovery") {
+                    OpenChatSheetRow(systemImage: "sparkle.magnifyingglass", title: "Connector discovery") {
                         Toggle("Connector discovery", isOn: $preferences.isConnectorDiscoveryEnabled)
                             .labelsHidden()
                             .disabled(!configuration.features.connectorDiscovery)
@@ -60,11 +60,11 @@ struct ConnectorsSheet: View {
 
                 connectorSection("Remote servers", connectors: connectors(.remoteMCP), emptyText: "No remote servers added yet.")
 
-                SheetSection(footer: configuration.onAddCustomConnector == nil ? "Custom connectors aren't available in this app." : nil) {
+                OpenChatSheetSection(footer: configuration.onAddCustomConnector == nil ? "Custom connectors aren't available in this app." : nil) {
                     Button {
                         isAddingCustom = true
                     } label: {
-                        SheetRow(systemImage: "plus", title: "Add custom connector")
+                        OpenChatSheetRow(systemImage: "plus", title: "Add custom connector")
                     }
                     .buttonStyle(.plain)
                     .disabled(configuration.onAddCustomConnector == nil)
@@ -84,16 +84,16 @@ struct ConnectorsSheet: View {
     private func connectorSection(_ title: String, connectors: [ConnectorDescriptor], emptyText: String?) -> some View {
         if connectors.isEmpty {
             if let emptyText {
-                SheetSection(title) {
-                    SheetRow(title: emptyText)
+                OpenChatSheetSection(title) {
+                    OpenChatSheetRow(title: emptyText)
                 }
             }
         } else {
-            SheetSection(title) {
+            OpenChatSheetSection(title) {
                 ForEach(Array(connectors.enumerated()), id: \.element.id) { index, connector in
-                    if index > 0 { SheetDivider() }
+                    if index > 0 { OpenChatSheetDivider() }
                     NavigationLink(value: connector.id) {
-                        SheetRow(systemImage: connector.systemImage, title: connector.displayName, subtitle: subtitle(for: connector)) {
+                        OpenChatSheetRow(systemImage: connector.systemImage, title: connector.displayName, subtitle: subtitle(for: connector)) {
                             DisclosureChevron()
                         }
                     }
@@ -127,7 +127,7 @@ struct ConnectorDetailView: View {
     }
 
     var body: some View {
-        SheetScaffold(title: connector?.displayName ?? "Connector", isPushed: true) {
+        OpenChatSheet(title: connector?.displayName ?? "Connector", isPushed: true) {
             if let connector {
                 Text(connector.summary)
                     .font(theme.captionFont)
@@ -137,14 +137,14 @@ struct ConnectorDetailView: View {
                 switch connector.kind {
                 case .builtIn, .appleFramework:
                     let current = ConnectorPolicyText.currentPolicy(for: connector, configuration: configuration)
-                    SheetSection("Permission") {
+                    OpenChatSheetSection("Permission") {
                         ForEach(Array([ApprovalPolicy.never, .ask, .alwaysAllow].enumerated()), id: \.element) { index, policy in
-                            if index > 0 { SheetDivider() }
+                            if index > 0 { OpenChatSheetDivider() }
                             Button {
                                 configuration.preferences.connectorPolicies[connector.id] = policy
                                 applyPolicies()
                             } label: {
-                                SheetRow(title: ConnectorPolicyText.label(for: policy)) {
+                                OpenChatSheetRow(title: ConnectorPolicyText.label(for: policy)) {
                                     SelectionCheckmark(isSelected: policy == current)
                                 }
                             }
@@ -153,13 +153,13 @@ struct ConnectorDetailView: View {
                     }
                 case .remoteMCP:
                     if connector.toolPolicies.isEmpty {
-                        SheetSection("Tools") {
-                            SheetRow(title: "This server hasn't listed any tools.")
+                        OpenChatSheetSection("Tools") {
+                            OpenChatSheetRow(title: "This server hasn't listed any tools.")
                         }
                     } else {
-                        SheetSection("Tools") {
+                        OpenChatSheetSection("Tools") {
                             ForEach(Array(connector.toolPolicies.enumerated()), id: \.element.id) { index, tool in
-                                if index > 0 { SheetDivider() }
+                                if index > 0 { OpenChatSheetDivider() }
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(tool.displayName)
                                         .font(theme.bodyFont)
@@ -179,8 +179,8 @@ struct ConnectorDetailView: View {
                     }
                 }
             } else {
-                SheetSection {
-                    SheetRow(title: "This connector was removed.")
+                OpenChatSheetSection {
+                    OpenChatSheetRow(title: "This connector was removed.")
                 }
             }
         }
@@ -223,7 +223,7 @@ struct AddCustomConnectorSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: "Add custom connector") {
+        OpenChatSheet(title: "Add custom connector") {
             SheetTextInput(label: "Name", prompt: "Team wiki", text: $name)
             VStack(alignment: .leading, spacing: 6) {
                 SheetTextInput(label: "Server address", prompt: "https://example.com/mcp", text: $address)

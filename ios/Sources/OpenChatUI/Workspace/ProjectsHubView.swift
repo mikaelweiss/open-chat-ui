@@ -423,9 +423,9 @@ struct ProjectDetailView: View {
             })
             .presentationDetents([.medium, .large])
         case .memory:
-            SheetScaffold(title: "Memory") {
-                SheetSection {
-                    SheetRow(systemImage: "brain", title: "Memory", subtitle: memoryText)
+            OpenChatSheet(title: "Memory") {
+                OpenChatSheetSection {
+                    OpenChatSheetRow(systemImage: "brain", title: "Memory", subtitle: memoryText)
                 }
             }
             .presentationDetents([.medium])
@@ -486,7 +486,7 @@ struct ProjectDetailsSheet: View {
     private var trimmedName: String { draftName.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        SheetScaffold(title: title) {
+        OpenChatSheet(title: title) {
             SheetTextInput(label: "What are you working on?", prompt: "Name your project", text: $draftName)
             SheetTextInput(label: "What are you trying to achieve?", prompt: "Describe your project, goals, or subject", text: $draftGoal, lineLimit: 3...10)
         } trailing: {
@@ -516,7 +516,7 @@ struct ProjectInstructionsSheet: View {
     @State private var hasLoaded = false
 
     var body: some View {
-        SheetScaffold(title: "Instructions") {
+        OpenChatSheet(title: "Instructions") {
             SheetTextInput(label: "Added to every chat in this project", prompt: "How should \(brand.assistantName) work in this project?", text: $draft, lineLimit: 6...20)
         } trailing: {
             Button(role: .confirm) {
@@ -550,19 +550,19 @@ struct ProjectFilesSheet: View {
     #endif
 
     var body: some View {
-        SheetScaffold(title: "Files") {
+        OpenChatSheet(title: "Files") {
             if configuration.projectFiles == nil {
-                SheetSection {
-                    SheetRow(systemImage: "doc", title: "Project files aren't available in this app.")
+                OpenChatSheetSection {
+                    OpenChatSheetRow(systemImage: "doc", title: "Project files aren't available in this app.")
                 }
             } else {
-                SheetSection(footer: errorText) {
+                OpenChatSheetSection(footer: errorText) {
                     if files.isEmpty {
-                        SheetRow(title: "No files yet.")
+                        OpenChatSheetRow(title: "No files yet.")
                     }
                     ForEach(Array(files.enumerated()), id: \.element.id) { index, file in
-                        if index > 0 { SheetDivider() }
-                        SheetRow(systemImage: file.kind == .image ? "photo" : "doc", title: file.filename) {
+                        if index > 0 { OpenChatSheetDivider() }
+                        OpenChatSheetRow(systemImage: file.kind == .image ? "photo" : "doc", title: file.filename) {
                             Button {
                                 onRemove(file)
                             } label: {
@@ -636,7 +636,7 @@ struct AddProjectTextSheet: View {
     @State private var noteText = ""
 
     var body: some View {
-        SheetScaffold(title: "Add text") {
+        OpenChatSheet(title: "Add text") {
             SheetTextInput(label: "Title", prompt: "Meeting notes", text: $title)
             SheetTextInput(label: "Text", prompt: "Paste or type text", text: $noteText, lineLimit: 6...16)
         } trailing: {
