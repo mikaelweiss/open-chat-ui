@@ -66,6 +66,8 @@ public struct ChatWorkspaceView: View {
 
     /// How much of the chat stays visible beside the open sidebar.
     private static let sidebarPeek: CGFloat = 30
+    /// The chat's corner radius once it has slid aside, so it reads as a card over the sidebar.
+    private static let chatCornerRadius: CGFloat = 44
     /// Width of the leading strip that starts an open gesture.
     private static let sidebarEdgeWidth: CGFloat = 16
     @State private var selectedTab: WorkspaceTab
@@ -112,7 +114,29 @@ public struct ChatWorkspaceView: View {
             ZStack(alignment: .leading) {
                 theme.canvasColor.ignoresSafeArea()
 
+                if options.contains(.sidebar) {
+                    WorkspaceSidebar(
+                        workspace: workspace,
+                        configuration: configuration,
+                        options: options,
+                        onClose: { closeSidebar() },
+                        onOpenChat: {
+                            selectedTab = .chats
+                            closeSidebar()
+                        }
+                    )
+                    .frame(width: sidebarWidth)
+                    .overlay {
+                        theme.canvasColor
+                            .opacity(0.6 * (1 - progress))
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                    }
+                    .accessibilityHidden(!isSidebarOpen)
+                }
+
                 mainContent
+                    .background(theme.canvasColor.ignoresSafeArea())
                     .disabled(isSidebarOpen)
                     .overlay {
                         theme.canvasColor
@@ -133,22 +157,12 @@ public struct ChatWorkspaceView: View {
                                 .gesture(sidebarDragGesture(width: sidebarWidth))
                         }
                     }
+                    .mask {
+                        RoundedRectangle(cornerRadius: Self.chatCornerRadius * progress, style: .continuous)
+                            .ignoresSafeArea()
+                    }
+                    .shadow(color: .black.opacity(0.35 * progress), radius: 16, x: -2)
                     .offset(x: sidebarWidth * progress)
-
-                if progress > 0 {
-                    WorkspaceSidebar(
-                        workspace: workspace,
-                        configuration: configuration,
-                        options: options,
-                        onClose: { closeSidebar() },
-                        onOpenChat: {
-                            selectedTab = .chats
-                            closeSidebar()
-                        }
-                    )
-                    .frame(width: sidebarWidth)
-                    .offset(x: -sidebarWidth * (1 - progress))
-                }
             }
             .simultaneousGesture(sidebarDragGesture(width: sidebarWidth), including: isSidebarOpen ? .all : .none)
         }
@@ -203,6 +217,8 @@ public struct ChatWorkspaceView: View {
                     initialArtifactID: isInitialSession(session) ? initialArtifactID : nil
                 )
                 .id(ObjectIdentifier(session))
+                // A newly picked chat rides the closing slide instead of fading in over a blank frame.
+                .transition(.identity)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
