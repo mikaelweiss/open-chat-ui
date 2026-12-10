@@ -97,34 +97,60 @@ struct WorkspaceSidebar: View {
     private var pinnedSection: some View {
         VStack(alignment: .leading, spacing: 2) {
             sectionHeader("Pinned", isExpanded: isPinnedExpanded) {
-                withAnimation(.snappy) { isPinnedExpanded.toggle() }
+                withAnimation(Self.disclosureAnimation) { isPinnedExpanded.toggle() }
             }
             if isPinnedExpanded {
-                ForEach(pinnedProjects) { project in
-                    projectRow(project)
-                    if expandedProjects.contains(project.id) {
-                        let chats = workspace.conversations(inProject: project.id)
-                        if chats.isEmpty {
-                            Text("No chats yet")
-                                .font(theme.captionFont)
-                                .foregroundStyle(theme.mutedTextColor)
-                                .padding(.leading, 44)
-                                .padding(.vertical, 6)
-                        } else {
-                            ForEach(chats) { conversation in
-                                conversationRow(conversation)
-                                    .padding(.leading, 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(pinnedProjects) { project in
+                        projectRow(project)
+                        if expandedProjects.contains(project.id) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                newChatRow(inProject: project.id)
+                                ForEach(workspace.conversations(inProject: project.id)) { conversation in
+                                    conversationRow(conversation, systemImage: "bubble.left")
+                                }
                             }
+                            .padding(.leading, 20)
+                            .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
+                    ForEach(pinnedChats) { conversation in
+                        conversationRow(conversation, systemImage: "bubble.left")
+                    }
                 }
-                ForEach(pinnedChats) { conversation in
-                    conversationRow(conversation)
-                }
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .clipped()
         .padding(.bottom, 12)
     }
+
+    /// Slides disclosed rows in and out from under their header.
+    private static let disclosureAnimation = Animation.spring(response: 0.38, dampingFraction: 0.86)
+
+    private func newChatRow(inProject projectID: UUID) -> some View {
+        Button {
+            workspace.send(.newSession(projectID: projectID))
+            onOpenChat()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "square.and.pencil")
+                    .foregroundStyle(theme.secondaryTextColor)
+                    .frame(width: 22)
+                Text("New chat")
+                    .font(theme.bodyFont)
+                    .foregroundStyle(theme.primaryTextColor)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, Self.rowVerticalPadding)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Rows are about 48pt tall, like the system's comfortable list rows.
+    private static let rowVerticalPadding: CGFloat = 13
 
     private var recentsSection: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -169,8 +195,9 @@ struct WorkspaceSidebar: View {
                     .font(theme.bodyFont(size: 15, weight: .semibold))
                 Spacer()
                 if let isExpanded {
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    Image(systemName: "chevron.down")
                         .font(.system(size: 13, weight: .semibold))
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
                 }
             }
             .foregroundStyle(theme.secondaryTextColor)
@@ -187,7 +214,7 @@ struct WorkspaceSidebar: View {
     private func projectRow(_ project: ChatProject) -> some View {
         let isExpanded = expandedProjects.contains(project.id)
         return Button {
-            withAnimation(.snappy) {
+            withAnimation(Self.disclosureAnimation) {
                 if isExpanded { expandedProjects.remove(project.id) } else { expandedProjects.insert(project.id) }
             }
         } label: {
@@ -200,12 +227,13 @@ struct WorkspaceSidebar: View {
                     .foregroundStyle(theme.primaryTextColor)
                     .lineLimit(1)
                 Spacer()
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(theme.mutedTextColor)
+                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 10)
+            .padding(.vertical, Self.rowVerticalPadding)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -213,18 +241,29 @@ struct WorkspaceSidebar: View {
         .accessibilityHint(isExpanded ? "Hides its chats" : "Shows its chats")
     }
 
-    private func conversationRow(_ conversation: ChatConversation) -> some View {
+    private func conversationRow(_ conversation: ChatConversation, systemImage: String? = nil) -> some View {
         let isSelected = workspace.selectedConversationID == conversation.id && !workspace.isIncognito
         return Button {
             workspace.send(.selectSession(conversation.id))
             onOpenChat()
         } label: {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(theme.accentColor)
-                    .frame(width: 7, height: 7)
-                    .opacity(conversation.isUnread ? 1 : 0)
-                    .accessibilityHidden(true)
+            HStack(spacing: systemImage == nil ? 8 : 10) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .foregroundStyle(theme.secondaryTextColor)
+                        .frame(width: 22)
+                        .overlay(alignment: .topTrailing) {
+                            if conversation.isUnread {
+                                Circle().fill(theme.accentColor).frame(width: 7, height: 7).offset(x: 2, y: -2)
+                            }
+                        }
+                } else {
+                    Circle()
+                        .fill(theme.accentColor)
+                        .frame(width: 7, height: 7)
+                        .opacity(conversation.isUnread ? 1 : 0)
+                        .accessibilityHidden(true)
+                }
                 Text(conversation.title)
                     .font(theme.bodyFont.weight(conversation.isUnread ? .semibold : .regular))
                     .foregroundStyle(theme.primaryTextColor)
@@ -232,7 +271,7 @@ struct WorkspaceSidebar: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 10)
+            .padding(.vertical, Self.rowVerticalPadding)
             .background(isSelected ? theme.elevatedSurfaceColor : Color.clear, in: RoundedRectangle(cornerRadius: theme.radii.chip, style: .continuous))
             .contentShape(Rectangle())
         }
