@@ -15,6 +15,7 @@ public struct ChatView: View {
     @State private var context: ChatCapabilityContext
     @State private var greetingDate = Date()
     @State private var pendingArtifact: ArtifactItem?
+    private let initialSheet: ChatInitialSheet?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -34,15 +35,18 @@ public struct ChatView: View {
     ///   - initialDraftAttachments: Attachments to place in the composer, for demos and restoration.
     ///   - initialDrawer: Opens the camera or photos drawer on first appearance, for Harness scenarios.
     ///   - initialSelectedPhotoIDs: `previewPhotos` IDs already selected when the photos drawer first opens.
+    ///   - initialSheet: Opens a sheet on first appearance, for Harness scenarios.
     public init(
         session: ChatSession,
         configuration: OpenChatConfiguration,
         shellChrome: ChatShellChrome? = nil,
         initialDraftAttachments: [ChatAttachment] = [],
         initialDrawer: ComposerDrawer? = nil,
-        initialSelectedPhotoIDs: [String] = []
+        initialSelectedPhotoIDs: [String] = [],
+        initialSheet: ChatInitialSheet? = nil
     ) {
         self.session = session
+        self.initialSheet = initialSheet
         self.configuration = configuration
         self.shellChrome = shellChrome
         let screen = ChatScreenState(drawer: initialDrawer, draftAttachments: initialDraftAttachments, initialSelectedPhotoIDs: initialSelectedPhotoIDs)
@@ -114,6 +118,11 @@ public struct ChatView: View {
         }
         .onAppear {
             context.theme = theme
+        }
+        .task {
+            guard let initialSheet else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            screen.activeSheet = sheet(for: initialSheet)
         }
         .onChange(of: theme) { _, newTheme in
             context.theme = newTheme
@@ -238,6 +247,9 @@ public struct ChatView: View {
                 pendingArtifact = artifact
             }
             .presentationDetents([.medium, .large])
+        case .activitySummary(let rowID):
+            ActivitySummarySheet(session: session, rowID: rowID, configuration: configuration)
+                .presentationDetents([.medium, .large])
         case .capability(let title, let content):
             SheetScaffold(title: title) {
                 content
@@ -251,6 +263,25 @@ public struct ChatView: View {
                 liveVoice(context, { screen.activeSheet = nil })
                     .presentationDetents([.large])
             }
+        }
+    }
+
+    private func sheet(for initial: ChatInitialSheet) -> ChatSheet? {
+        switch initial {
+        case .model: return .model
+        case .more: return .more
+        case .connectors: return .connectors
+        case .skills: return .skills
+        case .projectPicker: return .projectPicker
+        case .outline: return .outline
+        case .activity: return .activity
+        case .summary:
+            let registry = configuration.registry
+            let rows = ThreadLayout.rows(items: session.conversation.items, isGenerating: session.isGenerating, rendersToolResult: { registry.hasToolResultRenderer(for: $0) })
+            for case .activity(let id, _) in rows {
+                return .activitySummary(rowID: id)
+            }
+            return nil
         }
     }
 

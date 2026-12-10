@@ -55,6 +55,7 @@ public struct ChatWorkspaceView: View {
     private let initialDraftAttachments: [ChatAttachment]
     private let initialDrawer: ComposerDrawer?
     private let initialSelectedPhotoIDs: [String]
+    private let initialSheet: ChatInitialSheet?
 
     @State private var isSidebarOpen: Bool
     @State private var selectedTab: WorkspaceTab
@@ -69,7 +70,8 @@ public struct ChatWorkspaceView: View {
         initialTab: WorkspaceTab = .chats,
         initialDraftAttachments: [ChatAttachment] = [],
         initialDrawer: ComposerDrawer? = nil,
-        initialSelectedPhotoIDs: [String] = []
+        initialSelectedPhotoIDs: [String] = [],
+        initialSheet: ChatInitialSheet? = nil
     ) {
         self.workspace = workspace
         self.configuration = configuration
@@ -77,6 +79,7 @@ public struct ChatWorkspaceView: View {
         self.initialDraftAttachments = initialDraftAttachments
         self.initialDrawer = initialDrawer
         self.initialSelectedPhotoIDs = initialSelectedPhotoIDs
+        self.initialSheet = initialSheet
         _isSidebarOpen = State(initialValue: isSidebarInitiallyOpen && options.contains(.sidebar))
         _selectedTab = State(initialValue: initialTab)
     }
@@ -171,7 +174,8 @@ public struct ChatWorkspaceView: View {
                     ),
                     initialDraftAttachments: isInitialSession(session) ? initialDraftAttachments : [],
                     initialDrawer: isInitialSession(session) ? initialDrawer : nil,
-                    initialSelectedPhotoIDs: isInitialSession(session) ? initialSelectedPhotoIDs : []
+                    initialSelectedPhotoIDs: isInitialSession(session) ? initialSelectedPhotoIDs : [],
+                    initialSheet: isInitialSession(session) ? initialSheet : nil
                 )
                 .id(ObjectIdentifier(session))
             } else {

@@ -227,6 +227,8 @@ public struct ToolCallItem: Sendable, Hashable, Codable, Identifiable {
     public var capabilityID: String?
     /// Plain-language description of what the call will do, shown on approval cards.
     public var approvalSummary: String?
+    /// The tool's readable name from its capability, such as "Read Scripture Passage".
+    public var displayTitle: String?
 
     public init(
         id: String = UUID().uuidString,
@@ -237,7 +239,8 @@ public struct ToolCallItem: Sendable, Hashable, Codable, Identifiable {
         status: ItemStatus = .completed,
         approval: ToolApprovalState = .notRequired,
         capabilityID: String? = nil,
-        approvalSummary: String? = nil
+        approvalSummary: String? = nil,
+        displayTitle: String? = nil
     ) {
         self.id = id
         self.callID = callID
@@ -248,6 +251,7 @@ public struct ToolCallItem: Sendable, Hashable, Codable, Identifiable {
         self.approval = approval
         self.capabilityID = capabilityID
         self.approvalSummary = approvalSummary
+        self.displayTitle = displayTitle
     }
 
     public var arguments: JSONValue? {

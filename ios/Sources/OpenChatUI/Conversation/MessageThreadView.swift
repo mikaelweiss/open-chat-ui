@@ -65,7 +65,7 @@ struct MessageThreadView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 ForEach(rows) { row in
-                    rowView(row)
+                    rowView(row, isLast: row.id == rows.last?.id)
                         .id(row.id)
                         .onGeometryChange(for: Double.self) { $0.frame(in: .named(Self.coordinateSpace)).minY } action: { minY in
                             if row.id == latestUserID { latestUserOffset = (row.id, minY) }
@@ -144,17 +144,16 @@ struct MessageThreadView: View {
     }
 
     @ViewBuilder
-    private func rowView(_ row: ThreadRow) -> some View {
+    private func rowView(_ row: ThreadRow, isLast: Bool) -> some View {
         switch row {
         case .userMessage(let message):
             UserMessageBubble(message: message, highlight: screen.activeHighlight)
                 .padding(.top, 6)
 
-        case .reasoning(let reasoning):
-            ReasoningAccordionView(reasoning: reasoning)
-
-        case .toolSteps(_, let steps):
-            ToolStepGroupView(steps: steps)
+        case .activity(let id, let entries):
+            ActivityRowView(entries: entries, isWorking: session.isGenerating && isLast) {
+                screen.activeSheet = .activitySummary(rowID: id)
+            }
 
         case .approval(let call):
             ToolApprovalCardView(call: call, systemImage: systemImage(for: call)) { decision in

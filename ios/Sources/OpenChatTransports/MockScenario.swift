@@ -244,6 +244,20 @@ enum Fixtures {
                 startedAt: date(minutesAgo: 6),
                 completedAt: date(minutesAgo: 5.8)
             )),
+            .toolCall(ToolCallItem(
+                id: "fc_thread_search",
+                callID: "call_thread_search",
+                name: "search_docs",
+                argumentsJSON: #"{"query":"Swift sort stability"}"#,
+                displayTitle: "Searched the docs"
+            )),
+            .toolResult(ToolResultItem(
+                id: "tr_thread_search",
+                callID: "call_thread_search",
+                name: "search_docs",
+                output: #"{"source":"Swift standard library","finding":"sort() is not guaranteed to be stable"}"#,
+                createdAt: date(minutesAgo: 5.75)
+            )),
             assistant("msg_thread_reply_2", activeThreadReply, minutesAgo: 5.7)
         ],
         createdAt: date(minutesAgo: 12),

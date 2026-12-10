@@ -20,20 +20,36 @@ struct ThreadLayoutTests {
         .toolResult(ToolResultItem(id: "result_" + callID, callID: "call_" + callID, name: "search", output: "{}", isError: isError))
     }
 
-    @Test("Consecutive tool calls collapse into one step group with their results")
-    func groupsToolSteps() {
+    @Test("Reasoning and consecutive tool calls collapse into one activity row with their results")
+    func groupsActivity() {
         let rows = ThreadLayout.rows(
-            items: [user("u1"), call("a"), result(for: "a"), call("b"), result(for: "b", isError: true), assistant("m1")],
+            items: [
+                user("u1"), .reasoning(ReasoningItem(id: "r1", summary: ["Looking it up."])),
+                call("a"), result(for: "a"), call("b"), result(for: "b", isError: true), assistant("m1")
+            ],
             isGenerating: false
         )
-        #expect(rows.map(\.id) == ["u1", "steps-a", "m1"])
-        guard case .toolSteps(_, let steps) = rows[1] else {
-            Issue.record("Expected a step group")
+        #expect(rows.map(\.id) == ["u1", "r1", "m1"])
+        guard case .activity(_, let entries) = rows[1] else {
+            Issue.record("Expected an activity row")
             return
         }
-        #expect(steps.map(\.call.id) == ["a", "b"])
+        #expect(entries.map(\.id) == ["r1", "a", "b"])
+        let steps = entries.compactMap { entry -> ToolStep? in
+            if case .tool(let step) = entry { return step }
+            return nil
+        }
         #expect(steps.map(\.failed) == [false, true])
-        #expect(steps.allSatisfy { !$0.isRunning })
+        #expect(!ActivityFormatter.isRunning(entries))
+    }
+
+    @Test("A visible output splits activity into separate rows")
+    func outputSplitsActivity() {
+        let rows = ThreadLayout.rows(
+            items: [user("u1"), call("a"), result(for: "a"), assistant("m1"), call("b"), result(for: "b"), assistant("m2")],
+            isGenerating: false
+        )
+        #expect(rows.map(\.id) == ["u1", "a", "m1", "b", "m2"])
     }
 
     @Test("Pending calls become approval cards and declined or blocked calls become declined rows")
@@ -84,6 +100,9 @@ struct ThreadLayoutTests {
         let approval = ThreadLayout.rows(items: [user("u1"), call("a", approval: .pending)], isGenerating: true)
         #expect(approval.last?.id == "approval-a")
 
+        let thought = ThreadLayout.rows(items: [user("u1"), .reasoning(ReasoningItem(id: "r1", summary: ["Done thinking."]))], isGenerating: true)
+        #expect(thought.last?.id == "r1")
+
         let idle = ThreadLayout.rows(items: [user("u1")], isGenerating: false)
         #expect(idle.last?.id == "u1")
     }
@@ -92,10 +111,10 @@ struct ThreadLayoutTests {
     func toolResultRows() {
         let items = [user("u1"), call("a", capabilityID: "cards.weather"), result(for: "a"), call("b", capabilityID: "cards.weather"), result(for: "b", isError: true)]
         let rows = ThreadLayout.rows(items: items, isGenerating: false) { $0 == "cards.weather" }
-        #expect(rows.map(\.id) == ["u1", "steps-a", "result_a", "steps-b"])
+        #expect(rows.map(\.id) == ["u1", "a", "result_a", "b"])
 
         let unrendered = ThreadLayout.rows(items: items, isGenerating: false)
-        #expect(unrendered.map(\.id) == ["u1", "steps-a"])
+        #expect(unrendered.map(\.id) == ["u1", "a"])
     }
 
     @Test("Whitespace-only assistant messages and system messages produce no rows")
@@ -139,12 +158,33 @@ struct ToolStepFormatterTests {
         #expect(ToolStepFormatter.humanize(input) == expected)
     }
 
-    @Test("Group titles name a single step and count several")
-    func groupTitle() {
-        let one = ToolStep(call: ToolCallItem(callID: "1", name: "delete_reminders", argumentsJSON: "{}"))
-        let two = ToolStep(call: ToolCallItem(callID: "2", name: "search", argumentsJSON: "{}"))
-        #expect(ToolStepFormatter.groupTitle(for: [one]) == "Delete reminders")
-        #expect(ToolStepFormatter.groupTitle(for: [one, two, two, two]) == "4 steps")
+    @Test("Finished activity names its only tool, counts several, and falls back to the first thought")
+    func finishedActivityTitle() {
+        let done = ToolResultItem(id: "r", callID: "1", name: "x", output: "{}")
+        let one = ActivityEntry.tool(ToolStep(call: ToolCallItem(callID: "1", name: "delete_reminders", argumentsJSON: "{}"), result: done))
+        let two = ActivityEntry.tool(ToolStep(call: ToolCallItem(callID: "2", name: "search", argumentsJSON: "{}"), result: done))
+        let thought = ActivityEntry.thought(ReasoningItem(id: "t", summary: ["**Planning** the demos. Then checking.", "- Second line."]))
+        #expect(ActivityFormatter.title(for: [thought, one]) == "Delete reminders")
+        #expect(ActivityFormatter.title(for: [one, two, two, two]) == "4 steps")
+        #expect(ActivityFormatter.title(for: [thought]) == "Planning the demos.")
+        guard case .thought(let reasoning) = thought else { return }
+        #expect(ActivityFormatter.thoughtLines(reasoning) == ["**Planning** the demos. Then checking.", "Second line."])
+    }
+
+    @Test("Running activity shows the newest thought or the running tool")
+    func runningActivityTitle() {
+        let thinking = ActivityEntry.thought(ReasoningItem(id: "t", summary: ["First idea.", "Choosing which demos to send."], status: .inProgress))
+        let empty = ActivityEntry.thought(ReasoningItem(id: "e", status: .inProgress))
+        let running = ActivityEntry.tool(ToolStep(call: ToolCallItem(callID: "1", name: "swc_read_passage", argumentsJSON: "{}", displayTitle: "Read Scripture Passage")))
+        #expect(ActivityFormatter.title(for: [thinking]) == "Choosing which demos to send.")
+        #expect(ActivityFormatter.title(for: [empty]) == "Thinking...")
+        #expect(ActivityFormatter.title(for: [thinking, running]) == "Read Scripture Passage")
+    }
+
+    @Test("Tool titles prefer the capability's readable name")
+    func toolTitle() {
+        #expect(ToolStepFormatter.toolTitle(for: ToolCallItem(callID: "1", name: "swc_read_passage", argumentsJSON: "{}")) == "Swc read passage")
+        #expect(ToolStepFormatter.toolTitle(for: ToolCallItem(callID: "1", name: "swc_read_passage", argumentsJSON: "{}", displayTitle: "Read Scripture Passage")) == "Read Scripture Passage")
     }
 
     @Test("Declined rows prefer the approval summary and explain blocked tools")

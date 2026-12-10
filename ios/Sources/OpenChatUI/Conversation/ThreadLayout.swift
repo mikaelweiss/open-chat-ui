@@ -11,11 +11,31 @@ public struct ToolStep: Sendable, Hashable, Identifiable {
     public var failed: Bool { result?.isError ?? false }
 }
 
+/// One piece of work in an activity row: a stretch of reasoning or a tool call.
+public enum ActivityEntry: Sendable, Hashable, Identifiable {
+    case thought(ReasoningItem)
+    case tool(ToolStep)
+
+    public var id: String {
+        switch self {
+        case .thought(let reasoning): return reasoning.id
+        case .tool(let step): return step.call.id
+        }
+    }
+
+    public var isRunning: Bool {
+        switch self {
+        case .thought(let reasoning): return reasoning.status == .inProgress
+        case .tool(let step): return step.isRunning
+        }
+    }
+}
+
 /// A row in the message thread. The layout is pure so it can be tested without rendering.
 public enum ThreadRow: Sendable, Hashable, Identifiable {
     case userMessage(MessageItem)
-    case reasoning(ReasoningItem)
-    case toolSteps(id: String, steps: [ToolStep])
+    /// Reasoning and tool calls between two visible outputs, shown as one line.
+    case activity(id: String, entries: [ActivityEntry])
     case approval(ToolCallItem)
     case declined(ToolCallItem)
     case toolResult(ToolResultItem, capabilityID: String)
@@ -27,8 +47,7 @@ public enum ThreadRow: Sendable, Hashable, Identifiable {
     public var id: String {
         switch self {
         case .userMessage(let message): return message.id
-        case .reasoning(let reasoning): return reasoning.id
-        case .toolSteps(let id, _): return id
+        case .activity(let id, _): return id
         case .approval(let call): return "approval-" + call.id
         case .declined(let call): return "declined-" + call.id
         case .toolResult(let result, _): return result.id
@@ -42,11 +61,10 @@ public enum ThreadRow: Sendable, Hashable, Identifiable {
     public var itemID: String? {
         switch self {
         case .userMessage(let message), .assistantMessage(let message, _, _): return message.id
-        case .reasoning(let reasoning): return reasoning.id
+        case .activity(_, let entries): return entries.first?.id
         case .approval(let call), .declined(let call): return call.id
         case .toolResult(let result, _): return result.id
         case .artifact(let artifact): return artifact.id
-        case .toolSteps(_, let steps): return steps.first?.call.id
         case .pendingReply: return nil
         }
     }
@@ -55,11 +73,12 @@ public enum ThreadRow: Sendable, Hashable, Identifiable {
 public enum ThreadLayout {
     /// Groups conversation items into thread rows.
     ///
-    /// - Consecutive tool calls that ran (or are running) collapse into one step group.
+    /// - Consecutive reasoning and tool calls that ran (or are running) collapse into one activity row.
     /// - Pending calls become approval cards; declined or blocked calls become "Didn't run" rows.
     /// - Tool results render on their own only when `rendersToolResult` returns `true` for the
     ///   owning capability; otherwise they live inside the step group.
     /// - Empty completed reasoning is hidden; empty in-progress reasoning shows as "Thinking...".
+    /// - A trailing activity row stands in for the pending indicator; it stays live until output starts.
     /// - Only the last completed assistant message of each turn gets the action bar.
     public static func rows(
         items: [ChatItem],
@@ -74,13 +93,13 @@ public enum ThreadLayout {
         }
 
         var rows: [ThreadRow] = []
-        var pendingSteps: [ToolStep] = []
+        var pendingEntries: [ActivityEntry] = []
         var hasAssistantReply = false
 
         func flushSteps() {
-            guard let first = pendingSteps.first else { return }
-            rows.append(.toolSteps(id: "steps-" + first.call.id, steps: pendingSteps))
-            pendingSteps.removeAll()
+            guard let first = pendingEntries.first else { return }
+            rows.append(.activity(id: first.id, entries: pendingEntries))
+            pendingEntries.removeAll()
         }
 
         for item in items {
@@ -102,8 +121,7 @@ public enum ThreadLayout {
 
             case .reasoning(let reasoning):
                 guard reasoning.hasVisibleContent || reasoning.status == .inProgress else { continue }
-                flushSteps()
-                rows.append(.reasoning(reasoning))
+                pendingEntries.append(.thought(reasoning))
 
             case .toolCall(let call):
                 switch call.approval {
@@ -114,7 +132,7 @@ public enum ThreadLayout {
                     flushSteps()
                     rows.append(.declined(call))
                 case .notRequired, .allowedOnce, .allowedAlways:
-                    pendingSteps.append(ToolStep(call: call, result: resultsByCallID[call.callID]))
+                    pendingEntries.append(.tool(ToolStep(call: call, result: resultsByCallID[call.callID])))
                 }
 
             case .toolResult(let result):
@@ -177,11 +195,69 @@ public enum ThreadLayout {
     private static func needsPendingIndicator(after row: ThreadRow?) -> Bool {
         switch row {
         case .assistantMessage(let message, _, _): return message.status != .inProgress
-        case .reasoning(let reasoning): return reasoning.status != .inProgress
-        case .approval, .pendingReply: return false
-        case .toolSteps(_, let steps): return !steps.contains(where: \.isRunning)
+        case .activity, .approval, .pendingReply: return false
         default: return true
         }
+    }
+}
+
+/// Plain-language text for activity rows and their Summary sheet.
+public enum ActivityFormatter {
+    public static func isRunning(_ entries: [ActivityEntry]) -> Bool {
+        entries.contains(where: \.isRunning)
+    }
+
+    /// While running: the newest thought or the running tool. Done: the only tool, "N steps" for
+    /// several, or the first thought when no tool ran.
+    public static func title(for entries: [ActivityEntry]) -> String {
+        if isRunning(entries), let last = entries.last {
+            switch last {
+            case .tool(let step): return ToolStepFormatter.toolTitle(for: step.call)
+            case .thought(let reasoning): return thoughtLines(reasoning).last.map(headline) ?? "Thinking..."
+            }
+        }
+        let tools = entries.compactMap { entry -> ToolStep? in
+            if case .tool(let step) = entry { return step }
+            return nil
+        }
+        switch tools.count {
+        case 0:
+            for case .thought(let reasoning) in entries {
+                if let first = thoughtLines(reasoning).first { return headline(first) }
+            }
+            return "Summary"
+        case 1:
+            return ToolStepFormatter.toolTitle(for: tools[0].call)
+        default:
+            return "\(tools.count) steps"
+        }
+    }
+
+    /// Reasoning split into one line per bullet, without list markers.
+    public static func thoughtLines(_ reasoning: ReasoningItem) -> [String] {
+        let paragraphs = reasoning.summary.isEmpty ? [reasoning.content] : reasoning.summary
+        return paragraphs
+            .flatMap { $0.components(separatedBy: "\n") }
+            .map(withoutListMarker)
+            .filter { !$0.isEmpty }
+    }
+
+    /// Drops a leading "- ", "* ", or "• " but keeps emphasis such as "**bold**".
+    static func withoutListMarker(_ line: String) -> String {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        for marker in ["- ", "* ", "• "] where trimmed.hasPrefix(marker) {
+            return String(trimmed.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces)
+        }
+        return trimmed
+    }
+
+    /// The first sentence of a line, as plain text.
+    static func headline(_ line: String) -> String {
+        let plain = MarkdownInlineParser.plainText(MarkdownInlineParser().parse(line))
+        if let end = plain.firstIndex(where: { $0 == "." || $0 == "\n" }) {
+            return String(plain[...end])
+        }
+        return plain
     }
 }
 
@@ -207,6 +283,14 @@ public enum ToolStepFormatter {
         return sentence.prefix(1).uppercased() + sentence.dropFirst()
     }
 
+    /// The capability's name for the tool, else the humanized tool name.
+    public static func toolTitle(for call: ToolCallItem) -> String {
+        if let title = call.displayTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+            return title
+        }
+        return humanize(call.name)
+    }
+
     public static func title(for call: ToolCallItem) -> String {
         if let summary = call.approvalSummary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
             return summary
@@ -220,24 +304,21 @@ public enum ToolStepFormatter {
     /// What the call acts on, such as a reminder's title, or the humanized tool name when no
     /// argument names a target.
     public static func targetSummary(for call: ToolCallItem) -> String {
-        if case .object(let object)? = call.arguments {
-            for key in targetArgumentKeys {
-                if case .string(let value)? = object[key] {
-                    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty { return trimmed }
-                }
-            }
-        }
-        return humanize(call.name)
+        target(of: call) ?? humanize(call.name)
     }
 
-    /// "Create reminder" for one step, "3 steps" for several.
-    public static func groupTitle(for steps: [ToolStep]) -> String {
-        guard steps.count != 1, !steps.isEmpty else {
-            return steps.first.map { humanize($0.call.name) } ?? "Steps"
+    /// The argument that names what the call acts on, if any.
+    public static func target(of call: ToolCallItem) -> String? {
+        guard case .object(let object)? = call.arguments else { return nil }
+        for key in targetArgumentKeys {
+            if case .string(let value)? = object[key] {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
         }
-        return "\(steps.count) steps"
+        return nil
     }
+
 
     public static func declinedTitle(for call: ToolCallItem) -> String {
         "Didn't run: " + title(for: call)

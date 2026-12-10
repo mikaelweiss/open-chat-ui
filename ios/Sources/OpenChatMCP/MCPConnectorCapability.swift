@@ -76,6 +76,10 @@ public struct MCPConnectorCapability: ChatCapability {
         )
     }
 
+    public func toolTitle(toolName: String) -> String? {
+        remoteTool(named: toolName)?.displayTitle
+    }
+
     public func approvalSummary(toolName: String, argumentsJSON: String) -> String? {
         guard let tool = remoteTool(named: toolName) else { return nil }
         return "Use \"\(tool.displayTitle)\" on \(serverName)"

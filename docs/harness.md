@@ -21,6 +21,8 @@ Pass `--scenario <name>` when launching the Simulator app (`simctl launch ... --
 
 Add `--send "<text>"` (repeatable) to send messages after launch, one turn at a time. A scenario's first send gets its scripted reply; later sends get a long multi-paragraph reply that streams past the bottom of the screen.
 
+Add `--sheet <name>` to open a chat sheet on launch: `model`, `more`, `connectors`, `skills`, `project-picker`, `outline`, `activity`, or `summary` (the first activity row's Summary).
+
 ## Switching Scenarios Without Relaunching
 
 Open the sidebar and tap Settings. The Settings sheet lists every scenario; tap one to rebuild the app in that state. The `Live endpoint and audio` row opens the same sheet as `--scenario live`.

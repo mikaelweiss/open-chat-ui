@@ -45,11 +45,17 @@ public protocol ChatCapability: Sendable {
     var defaultApprovalPolicy: ApprovalPolicy { get }
     /// Plain-language description of what a call will do, shown on the approval card.
     func approvalSummary(toolName: String, argumentsJSON: String) -> String?
+    /// The tool's readable name, such as "Read Scripture Passage". `nil` falls back to the tool name.
+    func toolTitle(toolName: String) -> String?
     func execute(toolName: String, argumentsJSON: String, context: CapabilityContext) async throws -> CapabilityResult
 }
 
 extension ChatCapability {
     public func approvalSummary(toolName: String, argumentsJSON: String) -> String? {
+        nil
+    }
+
+    public func toolTitle(toolName: String) -> String? {
         nil
     }
 }

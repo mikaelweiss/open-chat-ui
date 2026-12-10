@@ -10,6 +10,7 @@ enum ChatSheet: Identifiable {
     case projectPicker
     case outline
     case activity
+    case activitySummary(rowID: String)
     case capability(title: String, content: AnyView)
     case share(CapabilityShareItem)
     case liveVoice
@@ -23,11 +24,25 @@ enum ChatSheet: Identifiable {
         case .projectPicker: return "project-picker"
         case .outline: return "outline"
         case .activity: return "activity"
+        case .activitySummary(let rowID): return "activity-summary-" + rowID
         case .capability(let title, _): return "capability-" + title
         case .share: return "share"
         case .liveVoice: return "live-voice"
         }
     }
+}
+
+/// A sheet to open when a chat first appears, for Harness scenarios and demos.
+public enum ChatInitialSheet: String, Sendable, Hashable, CaseIterable {
+    case model
+    case more
+    case connectors
+    case skills
+    case projectPicker = "project-picker"
+    case outline
+    case activity
+    /// The Summary of the chat's first activity row.
+    case summary
 }
 
 /// The inline drawer open below the composer.

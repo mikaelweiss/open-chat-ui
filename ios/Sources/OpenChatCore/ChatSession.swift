@@ -568,6 +568,7 @@ public final class ChatSession {
                 if let capability = capabilities.capability(forTool: call.name) {
                     call.capabilityID = capability.id
                     call.approvalSummary = capability.approvalSummary(toolName: call.name, argumentsJSON: call.argumentsJSON)
+                    call.displayTitle = capability.toolTitle(toolName: call.name)
                 }
             } else {
                 // Server calls keep their status and any pending approval the server asked for,

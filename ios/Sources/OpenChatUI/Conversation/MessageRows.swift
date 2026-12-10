@@ -82,177 +82,65 @@ struct AttachmentFileChip: View {
     }
 }
 
-/// Collapsible reasoning summary. Streaming shows "Thinking..."; completed collapses to one muted line.
-public struct ReasoningAccordionView: View {
-    public let reasoning: ReasoningItem
+/// One muted line for a stretch of reasoning and tool calls. While work runs it leads with a live
+/// indicator and shows the newest step. Tapping opens the Summary sheet.
+struct ActivityRowView: View {
+    let entries: [ActivityEntry]
+    /// The reply is still working on this stretch, even between steps.
+    var isWorking = false
+    let onOpen: () -> Void
 
     @Environment(\.chatTheme) private var theme
-    @State private var isExpanded = false
 
-    public init(reasoning: ReasoningItem) {
-        self.reasoning = reasoning
-    }
+    private var isRunning: Bool { isWorking || ActivityFormatter.isRunning(entries) }
+    private var title: String { ActivityFormatter.title(for: entries) }
 
-    private var isStreaming: Bool {
-        reasoning.status == .inProgress
-    }
-
-    /// Summary paragraphs split into bullet steps.
-    private var steps: [String] {
-        let paragraphs = reasoning.summary.isEmpty ? [reasoning.content] : reasoning.summary
-        return paragraphs
-            .flatMap { $0.components(separatedBy: "\n") }
-            .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "-*• ")) }
-            .filter { !$0.isEmpty }
-    }
-
-    /// First line of the summary, used as the collapsed disclosure label.
-    private var collapsedTitle: String {
-        guard let first = steps.first else { return "Summary" }
-        let headline = MarkdownInlineParser.plainText(MarkdownInlineParser().parse(first))
-        if let end = headline.firstIndex(where: { $0 == "." || $0 == "\n" }) {
-            return String(headline[...end])
-        }
-        return headline
-    }
-
-    public var body: some View {
-        if isStreaming || isExpanded {
-            expandedCard
-        } else {
-            Button {
-                withAnimation(.snappy) { isExpanded = true }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(collapsedTitle)
-                        .lineLimit(1)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 8) {
+                if isRunning {
+                    ActivityIndicator()
+                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
                 }
-                .font(theme.captionFont)
-                .foregroundStyle(theme.mutedTextColor)
-                .contentShape(Rectangle())
+                Text(title)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Show reasoning summary")
+            .font(theme.captionFont)
+            .foregroundStyle(theme.mutedTextColor)
+            .contentShape(Rectangle())
         }
-    }
-
-    private var expandedCard: some View {
-        ChatCard(padding: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                Button {
-                    guard !isStreaming else { return }
-                    withAnimation(.snappy) { isExpanded = false }
-                } label: {
-                    HStack {
-                        Text("Summary")
-                            .font(theme.captionFont.weight(.semibold))
-                            .foregroundStyle(theme.secondaryTextColor)
-                        Spacer()
-                        if !isStreaming {
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(theme.mutedTextColor)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isStreaming ? "Reasoning in progress" : "Hide reasoning summary")
-
-                ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("•")
-                        MarkdownInlineRenderer(theme: theme, math: nil, highlight: nil, fontSize: theme.typography.captionSize + 1, color: theme.secondaryTextColor)
-                            .text(step)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .font(theme.captionFont)
-                    .foregroundStyle(theme.secondaryTextColor)
-                }
-
-                if isStreaming {
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.mini)
-                        Text("Thinking...")
-                    }
-                    .font(theme.captionFont)
-                    .foregroundStyle(theme.mutedTextColor)
-                }
-            }
-        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.snappy, value: isRunning)
+        .accessibilityLabel(title)
+        .accessibilityHint("Shows the summary")
     }
 }
 
-/// Grouped disclosure for tool calls that ran: "Create reminder >" or "4 steps >".
-public struct ToolStepGroupView: View {
-    public let steps: [ToolStep]
+/// Live working indicator: the brand mark animating, or a softly pulsing dot when there is none.
+struct ActivityIndicator: View {
+    var size: CGFloat = 14
 
     @Environment(\.chatTheme) private var theme
-    @State private var isExpanded = false
+    @Environment(\.chatBrand) private var brand
 
-    public init(steps: [ToolStep]) {
-        self.steps = steps
-    }
-
-    private var isRunning: Bool {
-        steps.contains(where: \.isRunning)
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                withAnimation(.snappy) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    if isRunning {
-                        ProgressView()
-                            .controlSize(.mini)
-                    }
-                    Text(ToolStepFormatter.groupTitle(for: steps))
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
+    var body: some View {
+        Group {
+            if brand.mark == .none {
+                TimelineView(.animation) { context in
+                    let phase = (sin(context.date.timeIntervalSinceReferenceDate * 3.5) + 1) / 2
+                    Circle()
+                        .fill(theme.secondaryTextColor.opacity(0.35 + 0.55 * phase))
+                        .frame(width: size * 0.6, height: size * 0.6)
                 }
-                .font(theme.captionFont)
-                .foregroundStyle(theme.mutedTextColor)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isExpanded ? "Hide steps" : "Show steps")
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(steps) { step in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Image(systemName: icon(for: step))
-                                .foregroundStyle(step.failed ? theme.destructiveColor : theme.secondaryTextColor)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(ToolStepFormatter.humanize(step.call.name))
-                                    .foregroundStyle(theme.primaryTextColor)
-                                if let summary = step.call.approvalSummary, !summary.isEmpty {
-                                    Text(summary)
-                                        .foregroundStyle(theme.mutedTextColor)
-                                }
-                                if step.failed {
-                                    Text("This step didn't finish.")
-                                        .foregroundStyle(theme.mutedTextColor)
-                                }
-                            }
-                        }
-                        .font(theme.captionFont)
-                    }
-                }
-                .padding(.leading, 4)
+            } else {
+                OpenChatBrandMark(size: size, isAnimating: true)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func icon(for step: ToolStep) -> String {
-        if step.isRunning { return "circle.dotted" }
-        return step.failed ? "exclamationmark.circle" : "checkmark.circle"
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -541,26 +429,20 @@ struct ArtifactFallbackCard: View {
     }
 }
 
-/// Subtle pulsing indicator while a reply starts (or the host's custom brand mark when set).
+/// "Thinking..." with a live indicator while a reply starts and nothing visible has streamed yet.
 struct PendingReplyIndicator: View {
     @Environment(\.chatTheme) private var theme
-    @Environment(\.chatBrand) private var brand
 
     var body: some View {
-        Group {
-            if brand.mark == .none {
-                TimelineView(.animation) { context in
-                    let phase = (sin(context.date.timeIntervalSinceReferenceDate * 3.5) + 1) / 2
-                    Circle()
-                        .fill(theme.secondaryTextColor.opacity(0.35 + 0.55 * phase))
-                        .frame(width: 10, height: 10)
-                }
-            } else {
-                OpenChatBrandMark(size: 18, isAnimating: true)
-            }
+        HStack(spacing: 8) {
+            ActivityIndicator()
+            Text("Thinking...")
         }
+        .font(theme.captionFont)
+        .foregroundStyle(theme.mutedTextColor)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 6)
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
         .accessibilityLabel("Waiting for a reply")
     }
 }
