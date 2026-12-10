@@ -495,4 +495,19 @@ struct ChatSessionTests {
         await session.perform(.renameArtifact(id: "art", title: "   "))
         #expect(session.conversation.items.compactMap(\.artifact).first?.title == "Final plan")
     }
+
+    @Test("A reasoning item's provider copy survives into the conversation")
+    func keepsProviderReasoningItem() async throws {
+        let item: JSONValue = ["id": "rs_1", "type": "reasoning", "signature": "sig"]
+        let transport = MockTransport(steps: [.events([
+            .responseStarted(responseID: nil, model: "m"),
+            .reasoningTextDelta(itemID: "rs_1", delta: "Thinking."),
+            .reasoningCompleted(ReasoningItem(id: "rs_1", content: "Thinking.", providerItem: item)),
+            .textDelta(itemID: "msg_1", delta: "Done."),
+            .completed(responseID: nil, finishReason: .stop)
+        ])])
+        let session = ChatSession(conversation: ChatConversation(), transport: transport, configuration: ChatSessionConfiguration(model: "m"))
+        await session.perform(.sendMessage(text: "Hi"))
+        #expect(session.conversation.items.compactMap(\.reasoning).first?.providerItem == item)
+    }
 }

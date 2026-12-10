@@ -152,6 +152,27 @@ struct OpenResponsesTransportTests {
         #expect(request.jsonBody?["model"] == "gpt-test")
     }
 
+    /// A reasoning item as OpenRouter returns it for a model that signs its reasoning: readable text,
+    /// a `signature` the standard doesn't name, and no `encrypted_content`.
+    static let signedReasoningItem = #"{"id":"rs_tmp_1","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"Shortest verse first."}],"summary":[],"signature":"CAQSvQ=="}"#
+
+    @Test func reasoningItemsGoBackExactlyAsReceived() throws {
+        var parser = OpenResponsesEventParser()
+        let events = try parser.handle(SSEEvent(data: #"{"type":"response.output_item.done","item":"# + Self.signedReasoningItem + "}"))
+        let reasoning = try #require(events.compactMap { if case .reasoningCompleted(let item) = $0 { return item } else { return nil } }.first)
+        #expect(reasoning.content == "Shortest verse first.")
+        #expect(reasoning.encryptedContent == nil)
+
+        let body = OpenResponsesTransport.requestBody(for: ChatRequest(model: "m", items: [.reasoning(reasoning)]))
+        let sent = try #require(body["input"]?.arrayValue?.first)
+        #expect(sent == JSONValue.parse(Self.signedReasoningItem))
+    }
+
+    @Test func reasoningWithoutAnythingToReplayIsLeftOut() {
+        let body = OpenResponsesTransport.requestBody(for: ChatRequest(model: "m", items: [.reasoning(ReasoningItem(id: "r", content: "Local only."))]))
+        #expect(body["input"]?.arrayValue?.isEmpty == true)
+    }
+
     @Test func incompleteResponseReportsLength() throws {
         var parser = OpenResponsesEventParser()
         let events = try parser.handle(SSEEvent(data: #"{"type":"response.incomplete","response":{"id":"r","incomplete_details":{"reason":"max_output_tokens"}}}"#))

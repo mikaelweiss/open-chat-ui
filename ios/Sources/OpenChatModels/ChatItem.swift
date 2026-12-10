@@ -132,6 +132,9 @@ public struct ReasoningItem: Sendable, Hashable, Codable, Identifiable {
     public var content: String
     /// Opaque provider blob that must be sent back verbatim in stateless mode.
     public var encryptedContent: String?
+    /// The reasoning item exactly as an Open Responses server returned it, sent back unchanged so
+    /// fields the standard doesn't name, such as a signature, survive the round trip.
+    public var providerItem: JSONValue?
     public var status: ItemStatus
     public var startedAt: Date
     public var completedAt: Date?
@@ -141,6 +144,7 @@ public struct ReasoningItem: Sendable, Hashable, Codable, Identifiable {
         summary: [String] = [],
         content: String = "",
         encryptedContent: String? = nil,
+        providerItem: JSONValue? = nil,
         status: ItemStatus = .completed,
         startedAt: Date = Date(),
         completedAt: Date? = nil
@@ -149,6 +153,7 @@ public struct ReasoningItem: Sendable, Hashable, Codable, Identifiable {
         self.summary = summary
         self.content = content
         self.encryptedContent = encryptedContent
+        self.providerItem = providerItem
         self.status = status
         self.startedAt = startedAt
         self.completedAt = completedAt

@@ -550,6 +550,7 @@ public final class ChatSession {
                 if !final.summary.isEmpty { reasoning.summary = final.summary }
                 if !final.content.isEmpty { reasoning.content = final.content }
                 if final.encryptedContent != nil { reasoning.encryptedContent = final.encryptedContent }
+                if final.providerItem != nil { reasoning.providerItem = final.providerItem }
                 reasoning.status = .completed
                 reasoning.completedAt = reasoning.completedAt ?? final.completedAt ?? Date()
             }

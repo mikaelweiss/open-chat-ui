@@ -191,6 +191,7 @@ public struct OpenResponsesTransport: ResumableChatTransport {
             case .message(let message):
                 return messageItem(message)
             case .reasoning(let reasoning):
+                if let providerItem = reasoning.providerItem { return providerItem }
                 guard let encrypted = reasoning.encryptedContent else { return nil }
                 return [
                     "type": "reasoning",
@@ -385,6 +386,7 @@ public struct OpenResponsesEventParser: Sendable {
                 summary: summary,
                 content: content,
                 encryptedContent: item["encrypted_content"]?.stringValue,
+                providerItem: item,
                 status: .completed,
                 completedAt: Date()
             )
