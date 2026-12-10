@@ -117,12 +117,20 @@ public struct ChatView: View {
         .fileImporter(isPresented: $screen.isFileImporterPresented, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             importFiles(result)
         }
-        .alert("Rename chat", isPresented: $screen.isRenaming) {
-            TextField("Title", text: $screen.renameText)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
-                shellChrome?.workspace.send(.renameSession(session.conversation.id, screen.renameText))
-            }
+        .overlay(alignment: .topTrailing) {
+            // Anchors the Rename popover under the session menu in the navigation bar.
+            Color.clear
+                .frame(width: 44, height: 1)
+                .padding(.trailing, 24)
+                .popover(isPresented: $screen.isRenaming, arrowEdge: .top) {
+                    RenamePopover(text: $screen.renameText, onCancel: { screen.isRenaming = false }) { name in
+                        shellChrome?.workspace.send(.renameSession(session.conversation.id, name))
+                        screen.show("Renamed to \(name)")
+                        screen.isRenaming = false
+                    }
+                    .openChatEnvironment(configuration)
+                }
+                .accessibilityHidden(true)
         }
         .confirmationDialog("Delete this chat?", isPresented: $screen.isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {

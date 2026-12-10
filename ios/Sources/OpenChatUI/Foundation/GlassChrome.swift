@@ -169,3 +169,63 @@ struct NoticeBanner: View {
         .accessibilityHint("Dismisses this message")
     }
 }
+
+/// "Rename" popover: a name field with Cancel and Save, anchored to what's being renamed.
+struct RenamePopover: View {
+    @Binding var text: String
+    let onCancel: () -> Void
+    let onSave: (String) -> Void
+
+    @Environment(\.chatTheme) private var theme
+    @FocusState private var isFocused: Bool
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Rename")
+                    .font(theme.bodyFont.weight(.semibold))
+                    .foregroundStyle(theme.primaryTextColor)
+                Text("Enter a new name")
+                    .font(theme.captionFont)
+                    .foregroundStyle(theme.mutedTextColor)
+            }
+            TextField("Name", text: $text)
+                .font(theme.bodyFont)
+                .foregroundStyle(theme.primaryTextColor)
+                .focused($isFocused)
+                .submitLabel(.done)
+                .onSubmit { if !trimmed.isEmpty { onSave(trimmed) } }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(theme.elevatedSurfaceColor, in: Capsule())
+            HStack(spacing: 10) {
+                Button(action: onCancel) {
+                    Text("Cancel")
+                        .font(theme.bodyFont.weight(.medium))
+                        .foregroundStyle(theme.primaryTextColor)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(theme.elevatedSurfaceColor, in: Capsule())
+                }
+                Button {
+                    onSave(trimmed)
+                } label: {
+                    Text("Save")
+                        .font(theme.bodyFont.weight(.semibold))
+                        .foregroundStyle(theme.primaryActionForeground)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(theme.primaryActionFill.opacity(trimmed.isEmpty ? 0.4 : 1), in: Capsule())
+                }
+                .disabled(trimmed.isEmpty)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(18)
+        .frame(width: 300)
+        .presentationCompactAdaptation(.popover)
+        .onAppear { isFocused = true }
+    }
+}

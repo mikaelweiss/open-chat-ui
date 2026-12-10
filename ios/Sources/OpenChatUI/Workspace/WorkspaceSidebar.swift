@@ -63,14 +63,6 @@ struct WorkspaceSidebar: View {
         .onChange(of: searchText) { _, query in
             workspace.send(.searchSessions(query))
         }
-        .alert("Rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Title", text: $renameText)
-            Button("Cancel", role: .cancel) { renaming = nil }
-            Button("Save") {
-                if let renaming { workspace.send(.renameSession(renaming.id, renameText)) }
-                renaming = nil
-            }
-        }
         .confirmationDialog(
             "Delete this chat?",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -309,6 +301,15 @@ struct WorkspaceSidebar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(conversation.isUnread ? "\(conversation.title), unread" : conversation.title)
+        .popover(isPresented: Binding(
+            get: { renaming?.id == conversation.id },
+            set: { if !$0 { renaming = nil } }
+        ), arrowEdge: .bottom) {
+            RenamePopover(text: $renameText, onCancel: { renaming = nil }) { name in
+                workspace.send(.renameSession(conversation.id, name))
+                renaming = nil
+            }
+        }
         .contextMenu {
             Button {
                 workspace.send(.togglePin(conversation.id))
