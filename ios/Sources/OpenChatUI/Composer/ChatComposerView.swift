@@ -28,7 +28,7 @@ struct ChatComposerView: View {
 
     private var isExpanded: Bool {
         isTextFocused || screen.isComposerFocusRequested || !session.draft.isEmpty || !screen.draftAttachments.isEmpty
-            || screen.drawer != nil || !enabledSkills.isEmpty || isRecording || isTranscribing || session.isGenerating
+            || screen.drawer != nil || !enabledSkills.isEmpty || isRecording || isTranscribing
     }
 
     var body: some View {
@@ -84,7 +84,7 @@ struct ChatComposerView: View {
             if composerOptions.contains(.dictation) {
                 micButton
             }
-            if composerOptions.contains(.liveVoice) {
+            if composerOptions.contains(.liveVoice) && !session.isGenerating {
                 PrimaryCircleButton(systemImage: "waveform", accessibilityLabel: "Start voice mode") {
                     startVoiceMode()
                 }
