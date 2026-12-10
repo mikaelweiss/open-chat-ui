@@ -78,10 +78,10 @@ public struct ChatView: View {
                     .overlay(alignment: .bottom) { scrollToBottomButton }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .safeAreaBar(edge: .top, spacing: 0) {
             ChatTopBar(session: session, screen: screen, shell: shellChrome)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .safeAreaBar(edge: .bottom, spacing: 0) {
             bottomStack
         }
         .sheet(item: $screen.activeSheet, onDismiss: { presentPendingArtifact() }) { sheet in

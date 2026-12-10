@@ -346,16 +346,17 @@ public struct WorkspaceBottomBar: View {
                     selection = tab
                 } label: {
                     Image(systemName: tab.systemImage)
-                        .font(.system(size: 18, weight: isSelected ? .semibold : .regular))
+                        .symbolVariant(.fill)
+                        .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(isSelected ? theme.primaryTextColor : theme.mutedTextColor)
-                        .frame(width: 56, height: 38)
+                        .frame(width: 66, height: 44)
                         .background {
                             if isSelected {
                                 Capsule().fill(theme.elevatedSurfaceColor)
                             }
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(height: 54)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

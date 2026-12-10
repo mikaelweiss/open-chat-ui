@@ -40,8 +40,8 @@ struct ChatComposerView: View {
                     idlePill
                 }
             }
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .padding(.horizontal, 12)
+            .glassEffect(.regular.tint(theme.canvasColor.opacity(0.75)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .padding(.horizontal, 16)
             .padding(.bottom, screen.drawer == nil ? 8 : 0)
 
             if let drawer = screen.drawer {
@@ -92,7 +92,7 @@ struct ChatComposerView: View {
                 primaryButton
             }
         }
-        .padding(6)
+        .padding(10)
     }
 
     // MARK: Expanded
