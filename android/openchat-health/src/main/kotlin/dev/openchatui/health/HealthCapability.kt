@@ -110,7 +110,7 @@ public class HealthCapability(private val provider: HealthDataProvider? = null) 
                 ),
                 required = listOf("metric"),
             ),
-        ),
+        ).readOnly(),
     )
 
     override fun approvalSummary(toolName: String, argumentsJson: String): String? = HealthRequest.parse(toolName, argumentsJson)?.approvalSummary

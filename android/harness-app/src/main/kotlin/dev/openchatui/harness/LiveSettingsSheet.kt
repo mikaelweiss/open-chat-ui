@@ -32,7 +32,6 @@ import dev.openchatui.ui.foundation.OpenChatSheet
 import dev.openchatui.ui.foundation.RuntimePermissionRequester
 import dev.openchatui.ui.foundation.SegmentedPicker
 import dev.openchatui.ui.foundation.SelectionCheckmark
-import dev.openchatui.ui.foundation.SheetDivider
 import dev.openchatui.ui.foundation.SheetPrimaryButton
 import dev.openchatui.ui.foundation.SheetRow
 import dev.openchatui.ui.foundation.SheetScaffold
@@ -83,9 +82,7 @@ fun LiveSettingsContent(model: HarnessModel, isPushed: Boolean, onClose: () -> U
         SheetSection(title = "Chat") {
             PickerRow("Provider", LiveProvider.entries, form.provider, LiveProvider::title) { form = form.withProvider(it) }
             if (form.provider == LiveProvider.CustomProxy) {
-                SheetDivider()
                 FieldRow(form.customBaseUrl, { form = form.copy(customBaseUrl = it) }, "Base URL, for example https://example.com/v1", KeyboardType.Uri)
-                SheetDivider()
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text("Format", style = theme.captionStyle.copy(color = theme.secondaryTextColor), modifier = Modifier.padding(bottom = 8.dp))
                     SegmentedPicker(
@@ -102,16 +99,13 @@ fun LiveSettingsContent(model: HarnessModel, isPushed: Boolean, onClose: () -> U
                     )
                 }
             }
-            SheetDivider()
             FieldRow(form.apiKey, { form = form.copy(apiKey = it) }, if (form.provider.requiresKey) "API key" else "API key (optional)", isSecret = true)
-            SheetDivider()
             FieldRow(form.modelId, { form = form.copy(modelId = it) }, "Model")
         }
 
         SheetSection(title = "Dictation", footer = "Android speech recognition doesn't need a key.") {
             PickerRow("Speech to text", SpeechToTextChoice.entries, form.speechToText, SpeechToTextChoice::title) { form = form.copy(speechToText = it) }
             if (form.speechToText.needsKey) {
-                SheetDivider()
                 FieldRow(form.speechToTextKey, { form = form.copy(speechToTextKey = it) }, "${form.speechToText.title} API key", isSecret = true)
             }
         }
@@ -119,11 +113,9 @@ fun LiveSettingsContent(model: HarnessModel, isPushed: Boolean, onClose: () -> U
         SheetSection(title = "Read Aloud", footer = "Dictation and Read Aloud use separate providers and keys, so you can mix them.") {
             PickerRow("Read Aloud", ReadAloudChoice.entries, form.readAloud, ReadAloudChoice::title) { form = form.copy(readAloud = it) }
             if (form.readAloud.needsKey) {
-                SheetDivider()
                 FieldRow(form.readAloudKey, { form = form.copy(readAloudKey = it) }, "${form.readAloud.title} API key", isSecret = true)
             }
             if (form.readAloud.needsVoiceId) {
-                SheetDivider()
                 FieldRow(form.readAloudVoiceId, { form = form.copy(readAloudVoiceId = it) }, "Voice ID")
             }
         }

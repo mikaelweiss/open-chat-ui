@@ -173,7 +173,7 @@ public class CalendarCapability(private val provider: CalendarDataProvider? = nu
                     LIST_TOOL,
                     "List calendar events in a date range. Defaults to the next 7 days.",
                     JsonSchemaValue.Object(linkedMapOf("start" to JsonSchemaValue.String(isoHint), "end" to JsonSchemaValue.String(isoHint))),
-                ),
+                ).readOnly(),
                 ChatToolDefinition(
                     CREATE_TOOL,
                     "Add an event to the calendar.",

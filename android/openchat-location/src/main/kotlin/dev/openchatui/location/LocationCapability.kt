@@ -180,7 +180,7 @@ public class LocationCapability(private val provider: LocationProvider? = null) 
             JsonSchemaValue.Object(
                 mapOf("precision" to JsonSchemaValue.String("How exact the location should be.", listOf("approximate", "precise"))),
             ),
-        ),
+        ).readOnly(),
         ChatToolDefinition(
             SHARE_TOOL,
             "Get the current location as a map link to put in a message for someone. This doesn't send anything by itself.",

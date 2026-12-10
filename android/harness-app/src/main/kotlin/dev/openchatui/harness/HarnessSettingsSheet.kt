@@ -25,7 +25,6 @@ import dev.openchatui.transports.MockScenario
 import dev.openchatui.ui.foundation.DisclosureChevron
 import dev.openchatui.ui.foundation.OpenChatSheet
 import dev.openchatui.ui.foundation.SelectionCheckmark
-import dev.openchatui.ui.foundation.SheetDivider
 import dev.openchatui.ui.foundation.SheetRow
 import dev.openchatui.ui.foundation.SheetScaffold
 import dev.openchatui.ui.foundation.SheetSection
@@ -50,7 +49,6 @@ fun HarnessSettingsSheet(model: HarnessModel, onDismiss: () -> Unit) {
                 }
                 SheetSection(title = "Scenarios", footer = "Switching reloads the app with that scenario's sample chats.") {
                     HarnessScenario.allCases.forEachIndexed { index, scenario ->
-                        if (index > 0) SheetDivider()
                         val isSelected = scenario == model.scenario
                         SheetRow(
                             title = scenario.title,

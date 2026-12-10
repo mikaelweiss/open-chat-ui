@@ -172,7 +172,7 @@ public class RemindersCapability(private val provider: RemindersDataProvider? = 
                     LIST_TOOL,
                     "List incomplete reminders, optionally from one list.",
                     JsonSchemaValue.Object(mapOf("listName" to JsonSchemaValue.String("Reminders list name."))),
-                ),
+                ).readOnly(),
                 ChatToolDefinition(
                     CREATE_TOOL,
                     "Add a reminder.",
