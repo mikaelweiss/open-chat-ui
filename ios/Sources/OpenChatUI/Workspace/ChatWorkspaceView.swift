@@ -138,7 +138,6 @@ public struct ChatWorkspaceView: View {
                 }
 
                 mainContent
-                    .animation(.easeInOut(duration: 0.2), value: selectedTab)
                     .background(theme.canvasColor.ignoresSafeArea())
                     .disabled(isSidebarOpen)
                     .overlay {
@@ -450,15 +449,14 @@ struct ArtifactsLibraryView: View {
                         .accessibilityLabel("Open sidebar")
                     }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        isSearching = true
-                    } label: {
-                        Label("Search", systemImage: "magnifyingglass")
-                    }
-                }
+                #if os(iOS)
+                DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
+                #else
+                DefaultToolbarItem(kind: .search, placement: .primaryAction)
+                #endif
             }
         }
         .tint(theme.primaryTextColor)
+        .openChatStaysUnderKeyboard()
     }
 }

@@ -64,12 +64,12 @@ struct ProjectsHubView: View {
                             .accessibilityLabel("Open sidebar")
                         }
                     }
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        Button {
-                            isSearching = true
-                        } label: {
-                            Label("Search", systemImage: "magnifyingglass")
-                        }
+                    #if os(iOS)
+                    DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
+                    #else
+                    DefaultToolbarItem(kind: .search, placement: .primaryAction)
+                    #endif
+                    ToolbarItem(placement: .primaryAction) {
                         Menu {
                             Picker("Show", selection: $showsArchived) {
                                 Label("Active", systemImage: "folder").tag(false)
@@ -97,6 +97,7 @@ struct ProjectsHubView: View {
                 }
         }
         .tint(theme.primaryTextColor)
+        .openChatStaysUnderKeyboard()
         .animation(.snappy, value: showsArchived)
         .sheet(isPresented: $isCreating) {
             ProjectDetailsSheet(title: "Create a project") { name, goal in

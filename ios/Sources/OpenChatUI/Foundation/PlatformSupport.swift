@@ -102,15 +102,22 @@ extension View {
         #endif
     }
 
-    /// Native search that a toolbar Search button presents, so the large title stays in place until
-    /// someone searches.
+    /// Native toolbar search: a Search button in the bar that opens the field above the keyboard,
+    /// so the list never carries a search field of its own. Pair with `OpenChatSearchToolbarItem`.
     @ViewBuilder
     func openChatSearch(text: Binding<String>, isPresented: Binding<Bool>, prompt: String) -> some View {
         #if os(iOS)
-        searchable(text: text, isPresented: isPresented, placement: .navigationBarDrawer(displayMode: .automatic), prompt: prompt)
+        searchable(text: text, isPresented: isPresented, placement: .toolbar, prompt: prompt)
+            .searchToolbarBehavior(.minimize)
         #else
         searchable(text: text, isPresented: isPresented, prompt: prompt)
         #endif
+    }
+
+    /// Keeps bars such as the tab bar at the bottom of the screen, under the keyboard, instead of
+    /// riding up above it.
+    func openChatStaysUnderKeyboard() -> some View {
+        ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     /// Large navigation title that collapses into the bar on scroll, on iOS.
