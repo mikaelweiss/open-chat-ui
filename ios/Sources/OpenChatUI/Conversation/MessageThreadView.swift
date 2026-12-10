@@ -25,7 +25,7 @@ struct MessageThreadView: View {
     @State private var position = ScrollPosition(edge: .bottom)
 
     static let bottomID = "thread-bottom"
-    private static let coordinateSpace = "thread-content"
+    private nonisolated static let coordinateSpace = "thread-content"
 
     private var registry: CapabilityViewRegistry { configuration.registry }
 
