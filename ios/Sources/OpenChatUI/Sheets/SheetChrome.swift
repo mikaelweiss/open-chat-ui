@@ -21,13 +21,16 @@ public struct OpenChatSheet<Content: View, Trailing: View>: View {
     /// Adds native search to the page's navigation bar.
     var search: Binding<String>?
     var searchPrompt = "Search"
+    /// Puts the search field at the bottom of the sheet, near the keyboard, instead of under the title.
+    var searchAtBottom = false
     @ViewBuilder var content: () -> Content
     @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.chatTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
-    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, layout: OpenChatSheetLayout = .list, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content, @ViewBuilder trailing: @escaping () -> Trailing) {
+    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, layout: OpenChatSheetLayout = .list, search: Binding<String>? = nil, searchPrompt: String = "Search", searchAtBottom: Bool = false, @ViewBuilder content: @escaping () -> Content, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.searchAtBottom = searchAtBottom
         self.title = title
         self.onClose = onClose
         self.isPushed = isPushed
@@ -75,7 +78,7 @@ public struct OpenChatSheet<Content: View, Trailing: View>: View {
         .background(theme.canvasColor.ignoresSafeArea())
         .navigationTitle(title)
         .openChatInlineNavigationTitle()
-        .modifier(OptionalSearch(text: search, prompt: searchPrompt))
+        .modifier(OptionalSearch(text: search, prompt: searchPrompt, atBottom: searchAtBottom))
         .toolbar {
             if !isPushed {
                 ToolbarItem(placement: .cancellationAction) {
@@ -93,8 +96,8 @@ public struct OpenChatSheet<Content: View, Trailing: View>: View {
 }
 
 extension OpenChatSheet where Trailing == EmptyView {
-    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, layout: OpenChatSheetLayout = .list, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content) {
-        self.init(title: title, onClose: onClose, isPushed: isPushed, layout: layout, search: search, searchPrompt: searchPrompt, content: content) { EmptyView() }
+    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, layout: OpenChatSheetLayout = .list, search: Binding<String>? = nil, searchPrompt: String = "Search", searchAtBottom: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, onClose: onClose, isPushed: isPushed, layout: layout, search: search, searchPrompt: searchPrompt, searchAtBottom: searchAtBottom, content: content) { EmptyView() }
     }
 }
 
@@ -102,11 +105,16 @@ extension OpenChatSheet where Trailing == EmptyView {
 private struct OptionalSearch: ViewModifier {
     let text: Binding<String>?
     let prompt: String
+    var atBottom = false
 
     func body(content: Content) -> some View {
         if let text {
             #if os(iOS)
-            content.searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+            if atBottom {
+                content.searchable(text: text, placement: .toolbar, prompt: prompt)
+            } else {
+                content.searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+            }
             #else
             content.searchable(text: text, prompt: prompt)
             #endif

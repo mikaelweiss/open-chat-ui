@@ -263,7 +263,22 @@ public enum PermissionMode: String, Sendable, Hashable, CaseIterable, Identifiab
     public var displayName: String {
         switch self {
         case .auto: return "Auto"
-        case .ask: return "Ask"
+        case .ask: return "Manual"
+        }
+    }
+
+    /// The title on the Permission page.
+    public var title: String {
+        switch self {
+        case .auto: return "Automatically approve"
+        case .ask: return "Manually approve"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .auto: return "forward"
+        case .ask: return "hand.raised"
         }
     }
 }

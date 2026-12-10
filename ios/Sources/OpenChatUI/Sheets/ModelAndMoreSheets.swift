@@ -124,59 +124,97 @@ struct MoreOptionsSheet: View {
     @Environment(\.chatTheme) private var theme
     @Environment(\.chatBrand) private var brand
 
+    private var unavailableFooter: String? {
+        switch (configuration.features.research, configuration.features.memory) {
+        case (false, false): return "Research and Memory aren't available in this app."
+        case (false, true): return "Research isn't available in this app."
+        case (true, false): return "Memory isn't available in this app."
+        case (true, true): return nil
+        }
+    }
+
+    private var deviceConnectorCount: Int {
+        configuration.preferences.connectors.filter { $0.kind == .appleFramework }.count
+    }
+
     var body: some View {
         @Bindable var preferences = configuration.preferences
         OpenChatSheet(title: "More") {
-                OpenChatSheetSection {
-                    OpenChatSheetRow(
-                        systemImage: "magnifyingglass.circle",
-                        title: "Research",
-                        subtitle: configuration.features.research ? "Searches more sources before answering." : "Not available in this app."
-                    ) {
-                        Toggle("Research", isOn: $preferences.isResearchEnabled)
-                            .labelsHidden()
-                            .disabled(!configuration.features.research)
-                    }
-                    OpenChatSheetRow(
-                        systemImage: "brain",
-                        title: "Memory",
-                        subtitle: configuration.features.memory ? "\(brand.assistantName) can use details from past chats." : "Not available in this app."
-                    ) {
-                        Toggle("Memory", isOn: $preferences.isMemoryEnabled)
-                            .labelsHidden()
-                            .disabled(!configuration.features.memory)
+            OpenChatSheetSection(footer: unavailableFooter) {
+                OpenChatSheetRow(systemImage: "doc.text.magnifyingglass", title: "Research") {
+                    Toggle("Research", isOn: $preferences.isResearchEnabled)
+                        .labelsHidden()
+                        .disabled(!configuration.features.research)
+                }
+                OpenChatSheetRow(systemImage: "brain", title: "Memory") {
+                    Toggle("Memory", isOn: $preferences.isMemoryEnabled)
+                        .labelsHidden()
+                        .disabled(!configuration.features.memory)
+                }
+            }
+
+            OpenChatSheetSection {
+                NavigationLink {
+                    PermissionModePage(session: session, configuration: configuration)
+                } label: {
+                    OpenChatSheetRow(systemImage: "forward", title: "Permission") {
+                        rowValue(preferences.permissionMode.displayName)
                     }
                 }
-
-                OpenChatSheetSection {
-                    OpenChatSheetRow(
-                        systemImage: "hand.raised",
-                        title: "Permission",
-                        subtitle: preferences.permissionMode == .auto ? "Tools follow their own settings." : "Ask before any tool runs."
-                    ) {
-                        Picker("Permission", selection: $preferences.permissionMode) {
-                            ForEach(PermissionMode.allCases) { mode in
-                                Text(mode.displayName).tag(mode)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
+                NavigationLink {
+                    DevicesView(configuration: configuration)
+                } label: {
+                    OpenChatSheetRow(systemImage: "iphone", title: "Devices") {
+                        rowValue(deviceConnectorCount == 0 ? "None" : "\(deviceConnectorCount)")
                     }
-                    NavigationLink {
-                        DevicesView(configuration: configuration)
+                }
+            }
+        }
+    }
+
+    private func rowValue(_ text: String) -> some View {
+        Text(text)
+            .font(theme.bodyFont)
+            .foregroundStyle(theme.mutedTextColor)
+    }
+}
+
+/// "Permission": how tools get approved, each choice with what it means.
+private struct PermissionModePage: View {
+    let session: ChatSession
+    let configuration: OpenChatConfiguration
+
+    @Environment(\.chatTheme) private var theme
+    @Environment(\.chatBrand) private var brand
+    @Environment(\.dismiss) private var dismiss
+
+    private func summary(_ mode: PermissionMode) -> String {
+        switch mode {
+        case .ask: return "\(brand.assistantName) asks before using any tool."
+        case .auto: return "\(brand.assistantName) uses tools on its own and asks first only for tools set to Ask."
+        }
+    }
+
+    var body: some View {
+        OpenChatSheet(title: "Permission", isPushed: true) {
+            OpenChatSheetSection {
+                ForEach([PermissionMode.ask, .auto]) { mode in
+                    Button {
+                        configuration.preferences.permissionMode = mode
+                        session.capabilities = configuration.makeCapabilityRegistry()
+                        dismiss()
                     } label: {
-                        OpenChatSheetRow(systemImage: "iphone", title: "Devices", subtitle: "Connectors that use data on this device")
+                        OpenChatSheetRow(systemImage: mode.systemImage, title: mode.title, subtitle: summary(mode)) {
+                            SelectionCheckmark(isSelected: configuration.preferences.permissionMode == mode)
+                        }
                     }
                     .buttonStyle(.plain)
                 }
-        }
-        .onChange(of: preferences.permissionMode) {
-            session.capabilities = configuration.makeCapabilityRegistry()
+            }
         }
     }
 }
 
-/// On-device connectors and their current permission.
 struct DevicesView: View {
     let configuration: OpenChatConfiguration
 

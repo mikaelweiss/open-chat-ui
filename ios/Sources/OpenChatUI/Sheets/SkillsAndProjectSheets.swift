@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// "Skills" sheet: searchable list; each row opens a detail sheet with "Add to message".
+/// "Skills" sheet: each skill as "/slug" with its description. Tapping one adds it to the message;
+/// the info button shows details. Search sits at the bottom.
 struct SkillsSheet: View {
     let session: ChatSession
 
@@ -11,16 +12,11 @@ struct SkillsSheet: View {
     @State private var selectedSkill: ChatSkill?
 
     private var skills: [ChatSkill] {
-        let all = session.configuration.skills
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else { return all }
-        return all.filter {
-            $0.name.localizedCaseInsensitiveContains(needle) || $0.summary.localizedCaseInsensitiveContains(needle)
-        }
+        SkillMatcher.matches(query, in: session.configuration.skills)
     }
 
     var body: some View {
-        OpenChatSheet(title: "Skills", search: $query, searchPrompt: "Search skills") {
+        OpenChatSheet(title: "Skills", search: $query, searchPrompt: "Search", searchAtBottom: true) {
             if session.configuration.skills.isEmpty {
                 OpenChatSheetSection {
                     OpenChatSheetRow(title: "No skills are set up in this app.")
@@ -32,20 +28,12 @@ struct SkillsSheet: View {
             } else {
                 OpenChatSheetSection {
                     ForEach(skills, id: \.id) { skill in
-                        Button {
+                        SkillRow(skill: skill, onSelect: {
+                            session.send(.setSkillEnabled(id: skill.id, enabled: true))
+                            dismiss()
+                        }, onInfo: {
                             selectedSkill = skill
-                        } label: {
-                            OpenChatSheetRow(systemImage: "sparkles", title: skill.name, subtitle: skill.summary) {
-                                if skill.isEnabled {
-                                    Text("Added")
-                                        .font(theme.captionFont)
-                                        .foregroundStyle(theme.mutedTextColor)
-                                } else {
-                                    DisclosureChevron()
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
+                        })
                     }
                 }
             }
@@ -63,6 +51,66 @@ struct SkillsSheet: View {
             .environment(\.chatTheme, theme)
             .presentationDetents([.medium])
         }
+    }
+}
+
+/// "/slug", a two-line description, and an info button.
+struct SkillRow: View {
+    let skill: ChatSkill
+    let onSelect: () -> Void
+    var onInfo: (() -> Void)?
+
+    @Environment(\.chatTheme) private var theme
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Button(action: onSelect) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(SkillChip.slug(for: skill))
+                        .font(theme.bodyFont)
+                        .foregroundStyle(theme.primaryTextColor)
+                    Text(skill.summary)
+                        .font(theme.captionFont)
+                        .foregroundStyle(theme.mutedTextColor)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(skill.isEnabled ? "Already added" : "Adds it to your message")
+            if let onInfo {
+                Button(action: onInfo) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 17))
+                        .foregroundStyle(theme.mutedTextColor)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("About \(skill.name)")
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// Matches skills by slug, name, or description, for search and "/" suggestions.
+enum SkillMatcher {
+    static func matches(_ query: String, in skills: [ChatSkill]) -> [ChatSkill] {
+        let needle = query.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !needle.isEmpty else { return skills }
+        return skills.filter {
+            SkillChip.slug(for: $0).localizedCaseInsensitiveContains(needle)
+                || $0.name.localizedCaseInsensitiveContains(needle)
+                || $0.summary.localizedCaseInsensitiveContains(needle)
+        }
+    }
+
+    /// The "/query" being typed at the end of a draft, if any, without the slash.
+    static func slashQuery(in draft: String) -> String? {
+        guard let token = draft.split(separator: " ", omittingEmptySubsequences: false).last,
+              token.hasPrefix("/"), !token.contains("\n") else { return nil }
+        return String(token.dropFirst())
     }
 }
 

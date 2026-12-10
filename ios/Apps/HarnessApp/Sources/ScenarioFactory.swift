@@ -188,6 +188,12 @@ enum ScenarioFactory {
         )
     ]
 
+    static let sampleSkills: [ChatSkill] = [
+        ChatSkill(id: "deep-research", name: "Deep research", summary: "Researches a topic across many sources and writes a cited report.", instructions: "Research thoroughly and cite every source."),
+        ChatSkill(id: "trip-planner", name: "Trip planner", summary: "Builds a day-by-day itinerary with travel times and bookings to make.", instructions: "Plan trips day by day."),
+        ChatSkill(id: "meal-prep", name: "Meal prep", summary: "Turns a week of meals into a shopping list grouped by store aisle.", instructions: "Group shopping lists by aisle.")
+    ]
+
     static let connectors: [ConnectorDescriptor] = [
         ConnectorDescriptor(id: CapabilityID.reminders, displayName: "Reminders", summary: "Create, complete, and list your reminders", systemImage: "checklist", kind: .appleFramework, isEnabled: true),
         ConnectorDescriptor(id: CapabilityID.calendar, displayName: "Calendar", summary: "Check your schedule and add events", systemImage: "calendar", kind: .appleFramework, isEnabled: true),
@@ -238,6 +244,7 @@ enum ScenarioFactory {
             registry: registry,
             store: InMemoryConversationStore(conversations: mock.seedConversations, projects: mock.seedProjects),
             models: models,
+            skills: sampleSkills,
             connectors: connectors,
             previewPhotos: previewPhotos,
             baseInstructions: "You are OpenChat, a helpful assistant in a demo app.",

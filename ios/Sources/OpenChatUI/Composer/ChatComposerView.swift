@@ -31,8 +31,19 @@ struct ChatComposerView: View {
             || screen.drawer != nil || !enabledSkills.isEmpty || isRecording || isTranscribing
     }
 
+    /// Skills matching a "/query" being typed, shown above the composer.
+    private var slashSuggestions: [ChatSkill] {
+        guard let query = SkillMatcher.slashQuery(in: session.draft) else { return [] }
+        return SkillMatcher.matches(query, in: session.configuration.skills.filter { !$0.isEnabled })
+    }
+
     var body: some View {
         VStack(spacing: 10) {
+            if !slashSuggestions.isEmpty {
+                slashSuggestionList
+                    .padding(.horizontal, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             Group {
                 if isExpanded || !showsSecondaryRow {
                     expandedCard
@@ -50,6 +61,7 @@ struct ChatComposerView: View {
             }
         }
         .animation(.snappy(duration: 0.28), value: isExpanded)
+        .animation(.snappy(duration: 0.22), value: slashSuggestions.map(\.id))
         .animation(.snappy(duration: 0.28), value: screen.drawer)
         .onChange(of: isTextFocused) { _, focused in
             screen.isComposerFocused = focused
@@ -59,6 +71,40 @@ struct ChatComposerView: View {
                 screen.isComposerFocusRequested = false
             }
         }
+    }
+
+    private var slashSuggestionList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(slashSuggestions) { skill in
+                    Button {
+                        if let query = SkillMatcher.slashQuery(in: session.draft) {
+                            session.draft = String(session.draft.dropLast(query.count + 1))
+                        }
+                        session.send(.setSkillEnabled(id: skill.id, enabled: true))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(SkillChip.slug(for: skill))
+                                .font(theme.bodyFont(monospaced: true))
+                                .foregroundStyle(theme.accentColor)
+                            Text(skill.summary)
+                                .font(theme.captionFont)
+                                .foregroundStyle(theme.mutedTextColor)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(maxHeight: 220)
+        .fixedSize(horizontal: false, vertical: true)
+        .glassEffect(.regular.tint(theme.canvasColor.opacity(0.75)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     // MARK: Idle
@@ -414,7 +460,7 @@ struct AttachmentChip: View {
     }
 }
 
-/// `/skill-name ×` chip for a skill added to the message.
+/// The highlighted "/skill-name" for a skill added to the message. Tapping it removes the skill.
 struct SkillChip: View {
     let skill: ChatSkill
     let onRemove: () -> Void
@@ -422,25 +468,21 @@ struct SkillChip: View {
     @Environment(\.chatTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 6) {
+        Button(action: onRemove) {
             Text(SkillChip.slug(for: skill))
-                .font(theme.captionFont.weight(.medium))
+                .font(theme.bodyFont(monospaced: true))
                 .foregroundStyle(theme.accentColor)
-            Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(theme.secondaryTextColor)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove \(skill.name)")
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(theme.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(theme.hairlineColor, in: Capsule())
+        .buttonStyle(.plain)
+        .accessibilityLabel(skill.name)
+        .accessibilityHint("Removes this skill from the message")
     }
 
     /// "Deep Research" becomes "/deep-research".
-    static func slug(for skill: ChatSkill) -> String {
+    nonisolated static func slug(for skill: ChatSkill) -> String {
         let words = skill.name.lowercased().split { !$0.isLetter && !$0.isNumber }
         return "/" + (words.isEmpty ? skill.id : words.joined(separator: "-"))
     }
