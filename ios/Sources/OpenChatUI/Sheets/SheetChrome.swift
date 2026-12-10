@@ -1,5 +1,13 @@
 import SwiftUI
 
+/// How a sheet lays out its content.
+public enum OpenChatSheetLayout: Sendable {
+    /// A native grouped list: put rows in `OpenChatSheetSection`s.
+    case list
+    /// Free-form content in a scroll view, for timelines, previews, and cards.
+    case plain
+}
+
 /// Sheet page on a native navigation stack: inline title, system Close (or Back when pushed), and the
 /// system scroll edge blur under the bar. A root page owns its stack, so pushed pages and
 /// `NavigationLink`s inside it work without the presenter adding one.
@@ -9,6 +17,7 @@ public struct OpenChatSheet<Content: View, Trailing: View>: View {
     var onClose: (@MainActor () -> Void)?
     /// Pushed pages get the system back button instead of Close and live in the parent's stack.
     var isPushed = false
+    var layout: OpenChatSheetLayout = .list
     /// Adds native search to the page's navigation bar.
     var search: Binding<String>?
     var searchPrompt = "Search"
@@ -18,10 +27,11 @@ public struct OpenChatSheet<Content: View, Trailing: View>: View {
     @Environment(\.chatTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
-    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content, @ViewBuilder trailing: @escaping () -> Trailing) {
+    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, layout: OpenChatSheetLayout = .list, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content, @ViewBuilder trailing: @escaping () -> Trailing) {
         self.title = title
         self.onClose = onClose
         self.isPushed = isPushed
+        self.layout = layout
         self.search = search
         self.searchPrompt = searchPrompt
         self.content = content
@@ -37,15 +47,29 @@ public struct OpenChatSheet<Content: View, Trailing: View>: View {
         }
     }
 
-    private var page: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+    @ViewBuilder
+    private var scrollingContent: some View {
+        switch layout {
+        case .list:
+            Form {
                 content()
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+        case .plain:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    content()
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+            }
         }
+    }
+
+    private var page: some View {
+        scrollingContent
         .scrollDismissesKeyboard(.interactively)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.canvasColor.ignoresSafeArea())
@@ -69,8 +93,8 @@ public struct OpenChatSheet<Content: View, Trailing: View>: View {
 }
 
 extension OpenChatSheet where Trailing == EmptyView {
-    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content) {
-        self.init(title: title, onClose: onClose, isPushed: isPushed, search: search, searchPrompt: searchPrompt, content: content) { EmptyView() }
+    public init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, layout: OpenChatSheetLayout = .list, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, onClose: onClose, isPushed: isPushed, layout: layout, search: search, searchPrompt: searchPrompt, content: content) { EmptyView() }
     }
 }
 
@@ -93,6 +117,7 @@ private struct OptionalSearch: ViewModifier {
 }
 
 /// A titled group of rows on a rounded card.
+/// A native grouped-list section: optional header and footer, rows on the theme's surface color.
 public struct OpenChatSheetSection<Content: View>: View {
     var title: String?
     var footer: String?
@@ -107,45 +132,28 @@ public struct OpenChatSheetSection<Content: View>: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        Section {
+            content()
+                .listRowBackground(theme.surfaceColor)
+        } header: {
             if let title {
                 Text(title)
-                    .font(theme.captionFont.weight(.semibold))
+                    .font(theme.bodyFont(size: 15, weight: .semibold))
                     .foregroundStyle(theme.secondaryTextColor)
-                    .padding(.horizontal, 4)
+                    .textCase(nil)
             }
-            VStack(spacing: 0) {
-                content()
-            }
-            .background(theme.surfaceColor, in: RoundedRectangle(cornerRadius: theme.radii.card, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: theme.radii.card, style: .continuous)
-                    .strokeBorder(theme.hairlineColor, lineWidth: 1)
-            )
+        } footer: {
             if let footer {
                 Text(footer)
                     .font(theme.captionFont)
                     .foregroundStyle(theme.mutedTextColor)
-                    .padding(.horizontal, 4)
             }
         }
+        .listRowSeparatorTint(theme.hairlineColor)
     }
 }
 
-public struct OpenChatSheetDivider: View {
-    public init() {}
-
-    @Environment(\.chatTheme) private var theme
-
-    public var body: some View {
-        Rectangle()
-            .fill(theme.hairlineColor)
-            .frame(height: 1)
-            .padding(.leading, 16)
-    }
-}
-
-/// Icon, title, optional subtitle, and a trailing accessory.
+/// A list row: icon, title, optional subtitle, and a trailing accessory.
 public struct OpenChatSheetRow<Accessory: View>: View {
     var systemImage: String?
     let title: String
@@ -183,8 +191,7 @@ public struct OpenChatSheetRow<Accessory: View>: View {
             Spacer(minLength: 8)
             accessory()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -252,34 +259,28 @@ struct SheetPrimaryButton: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
     }
 }
 
-/// Multiline labeled input card.
+/// A labeled text field as its own list section.
 struct SheetTextInput: View {
     let label: String
     let prompt: String
     @Binding var text: String
     var lineLimit: ClosedRange<Int> = 1...1
+    var footer: String?
 
     @Environment(\.chatTheme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label)
-                .font(theme.captionFont.weight(.semibold))
-                .foregroundStyle(theme.secondaryTextColor)
-                .padding(.horizontal, 4)
+        OpenChatSheetSection(label, footer: footer) {
             TextField(prompt, text: $text, axis: .vertical)
                 .lineLimit(lineLimit)
                 .font(theme.bodyFont)
                 .foregroundStyle(theme.primaryTextColor)
-                .padding(14)
-                .background(theme.surfaceColor, in: RoundedRectangle(cornerRadius: theme.radii.card, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: theme.radii.card, style: .continuous)
-                        .strokeBorder(theme.hairlineColor, lineWidth: 1)
-                )
+                .padding(.vertical, 4)
         }
     }
 }

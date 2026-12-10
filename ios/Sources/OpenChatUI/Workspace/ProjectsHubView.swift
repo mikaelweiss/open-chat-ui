@@ -560,8 +560,7 @@ struct ProjectFilesSheet: View {
                     if files.isEmpty {
                         OpenChatSheetRow(title: "No files yet.")
                     }
-                    ForEach(Array(files.enumerated()), id: \.element.id) { index, file in
-                        if index > 0 { OpenChatSheetDivider() }
+                    ForEach(files, id: \.id) { file in
                         OpenChatSheetRow(systemImage: file.kind == .image ? "photo" : "doc", title: file.filename) {
                             Button {
                                 onRemove(file)

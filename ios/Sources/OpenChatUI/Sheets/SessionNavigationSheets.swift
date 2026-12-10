@@ -100,8 +100,7 @@ struct ConversationOutlineSheet: View {
                 }
             } else {
                 OpenChatSheetSection {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        if index > 0 { OpenChatSheetDivider() }
+                    ForEach(entries, id: \.id) { entry in
                         Button {
                             onJump(entry.itemID)
                             dismiss()
@@ -133,9 +132,8 @@ struct ConversationOutlineSheet: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
         }
-        .padding(.leading, 16 + indent)
-        .padding(.trailing, 16)
-        .padding(.vertical, 12)
+        .padding(.leading, indent)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -176,6 +174,8 @@ struct ActivitySheet: View {
                         .background(theme.primaryActionFill, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             }
         }
         .task(id: files.map(\.id)) {
@@ -188,8 +188,7 @@ struct ActivitySheet: View {
 
     private func section(_ title: String, items: [ArtifactItem]) -> some View {
         OpenChatSheetSection(title) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, artifact in
-                if index > 0 { OpenChatSheetDivider() }
+            ForEach(items, id: \.id) { artifact in
                 Button {
                     onOpen(artifact)
                     dismiss()

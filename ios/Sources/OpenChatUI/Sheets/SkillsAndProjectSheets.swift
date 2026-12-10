@@ -31,8 +31,7 @@ struct SkillsSheet: View {
                 }
             } else {
                 OpenChatSheetSection {
-                    ForEach(Array(skills.enumerated()), id: \.element.id) { index, skill in
-                        if index > 0 { OpenChatSheetDivider() }
+                    ForEach(skills, id: \.id) { skill in
                         Button {
                             selectedSkill = skill
                         } label: {
@@ -76,14 +75,17 @@ struct SkillDetailSheet: View {
 
     var body: some View {
         OpenChatSheet(title: skill.name) {
-            Text(SkillChip.slug(for: skill))
-                .font(theme.captionFont.weight(.medium))
-                .foregroundStyle(theme.accentColor)
-                .padding(.horizontal, 4)
-            Text(skill.summary)
-                .font(theme.bodyFont)
-                .foregroundStyle(theme.primaryTextColor)
-                .padding(.horizontal, 4)
+            OpenChatSheetSection {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(SkillChip.slug(for: skill))
+                        .font(theme.captionFont.weight(.medium))
+                        .foregroundStyle(theme.accentColor)
+                    Text(skill.summary)
+                        .font(theme.bodyFont)
+                        .foregroundStyle(theme.primaryTextColor)
+                }
+                .padding(.vertical, 4)
+            }
             if isAdded {
                 SheetPrimaryButton(title: "Remove from message", systemImage: "minus") { onToggle(false) }
             } else {
@@ -125,8 +127,7 @@ struct ProjectPickerSheet: View {
 
             if !projects.isEmpty {
                 OpenChatSheetSection("Projects") {
-                    ForEach(Array(projects.enumerated()), id: \.element.id) { index, project in
-                        if index > 0 { OpenChatSheetDivider() }
+                    ForEach(projects, id: \.id) { project in
                         Button {
                             onSelect(project.id)
                             dismiss()

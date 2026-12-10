@@ -90,12 +90,9 @@ struct ConnectorsSheet: View {
             }
         } else {
             OpenChatSheetSection(title) {
-                ForEach(Array(connectors.enumerated()), id: \.element.id) { index, connector in
-                    if index > 0 { OpenChatSheetDivider() }
+                ForEach(connectors, id: \.id) { connector in
                     NavigationLink(value: connector.id) {
-                        OpenChatSheetRow(systemImage: connector.systemImage, title: connector.displayName, subtitle: subtitle(for: connector)) {
-                            DisclosureChevron()
-                        }
+                        OpenChatSheetRow(systemImage: connector.systemImage, title: connector.displayName, subtitle: subtitle(for: connector))
                     }
                     .buttonStyle(.plain)
                 }
@@ -138,8 +135,7 @@ struct ConnectorDetailView: View {
                 case .builtIn, .appleFramework:
                     let current = ConnectorPolicyText.currentPolicy(for: connector, configuration: configuration)
                     OpenChatSheetSection("Permission") {
-                        ForEach(Array([ApprovalPolicy.never, .ask, .alwaysAllow].enumerated()), id: \.element) { index, policy in
-                            if index > 0 { OpenChatSheetDivider() }
+                        ForEach([ApprovalPolicy.never, .ask, .alwaysAllow], id: \.self) { policy in
                             Button {
                                 configuration.preferences.connectorPolicies[connector.id] = policy
                                 applyPolicies()
@@ -158,8 +154,7 @@ struct ConnectorDetailView: View {
                         }
                     } else {
                         OpenChatSheetSection("Tools") {
-                            ForEach(Array(connector.toolPolicies.enumerated()), id: \.element.id) { index, tool in
-                                if index > 0 { OpenChatSheetDivider() }
+                            ForEach(connector.toolPolicies, id: \.id) { tool in
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(tool.displayName)
                                         .font(theme.bodyFont)
@@ -172,8 +167,7 @@ struct ConnectorDetailView: View {
                                     .pickerStyle(.segmented)
                                     .labelsHidden()
                                 }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
+                                .padding(.vertical, 4)
                             }
                         }
                     }
@@ -225,20 +219,8 @@ struct AddCustomConnectorSheet: View {
     var body: some View {
         OpenChatSheet(title: "Add custom connector") {
             SheetTextInput(label: "Name", prompt: "Team wiki", text: $name)
-            VStack(alignment: .leading, spacing: 6) {
-                SheetTextInput(label: "Server address", prompt: "https://example.com/mcp", text: $address)
-                    .openChatURLInput()
-                Text("Only HTTPS addresses are supported.")
-                    .font(theme.captionFont)
-                    .foregroundStyle(theme.mutedTextColor)
-                    .padding(.horizontal, 4)
-            }
-            if let errorText {
-                Text(errorText)
-                    .font(theme.captionFont)
-                    .foregroundStyle(theme.destructiveColor)
-                    .padding(.horizontal, 4)
-            }
+            SheetTextInput(label: "Server address", prompt: "https://example.com/mcp", text: $address, footer: errorText ?? "Only HTTPS addresses are supported.")
+                .openChatURLInput()
             SheetPrimaryButton(title: isAdding ? "Adding..." : "Add", isEnabled: canAdd) {
                 add()
             }
