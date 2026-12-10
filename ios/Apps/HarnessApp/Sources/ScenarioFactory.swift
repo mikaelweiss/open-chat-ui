@@ -142,7 +142,7 @@ enum ScenarioFactory {
     If you tell me more about what you're working on, I can turn this into a plan with real dates and first steps.
     """
 
-    static let brand = OpenChatBrandConfig(appName: "OpenChat", assistantName: "OpenChat", disclaimer: "OpenChat is AI and can make mistakes.")
+    static let brand = OpenChatBrandConfig(appName: "OpenChat", assistantName: "OpenChat")
 
     static let mockModels: [ModelDescriptor] = [
         ModelDescriptor(

@@ -218,6 +218,7 @@ public struct OpenChatBrandConfig: Sendable, Hashable, Codable {
     public var greeting: String
     public var composerPlaceholder: String
     public var incognitoNotice: String
+    /// Shown under the latest finished reply. `nil` hides it.
     public var disclaimer: String?
     public var darkTheme: ChatTheme
     public var lightTheme: ChatTheme
@@ -229,7 +230,7 @@ public struct OpenChatBrandConfig: Sendable, Hashable, Codable {
         greeting: String = "How can I help you today?",
         composerPlaceholder: String = "Ask anything",
         incognitoNotice: String = "Incognito chats aren't saved to your history.",
-        disclaimer: String? = nil,
+        disclaimer: String? = OpenChatBrandConfig.defaultDisclaimer,
         darkTheme: ChatTheme = .defaultDark,
         lightTheme: ChatTheme = .defaultLight
     ) {
@@ -243,6 +244,8 @@ public struct OpenChatBrandConfig: Sendable, Hashable, Codable {
         self.darkTheme = darkTheme
         self.lightTheme = lightTheme
     }
+
+    public static let defaultDisclaimer = "AI can make mistakes. Please check its work."
 
     public static let `default` = OpenChatBrandConfig()
 }
