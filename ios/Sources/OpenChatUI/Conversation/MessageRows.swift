@@ -456,7 +456,29 @@ struct PendingReplyIndicator: View {
     }
 }
 
-/// Plain-language error with Try again for retryable failures.
+/// "⊘ Stopped · Try again" under a reply that was stopped before it finished.
+struct StoppedReplyRow: View {
+    var onRetry: (() -> Void)?
+
+    @Environment(\.chatTheme) private var theme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "nosign")
+                .font(.system(size: 12, weight: .medium))
+            Text(onRetry == nil ? "Stopped" : "Stopped ·")
+            if let onRetry {
+                Button("Try again", action: onRetry)
+                    .foregroundStyle(theme.accentColor)
+                    .buttonStyle(.plain)
+            }
+        }
+        .font(theme.captionFont)
+        .foregroundStyle(theme.mutedTextColor)
+    }
+}
+
+/// A muted inline line for a failed or stopped reply: "Stopped · Try again" or the plain-language error.
 struct ChatErrorRow: View {
     let error: ChatError
     let onRetry: () -> Void
@@ -465,27 +487,22 @@ struct ChatErrorRow: View {
     @Environment(\.chatTheme) private var theme
 
     var body: some View {
-        ChatCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(theme.destructiveColor)
-                    Text(error.userMessage)
-                        .font(theme.bodyFont)
-                        .foregroundStyle(theme.primaryTextColor)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 16) {
-                    if error.isRetryable {
-                        Button("Try again", action: onRetry)
-                            .foregroundStyle(theme.primaryTextColor)
-                    }
-                    Button("Dismiss", action: onDismiss)
-                        .foregroundStyle(theme.secondaryTextColor)
-                }
-                .font(theme.captionFont.weight(.semibold))
-                .buttonStyle(.plain)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: error.kind == .cancelled ? "nosign" : "exclamationmark.circle")
+                .font(.system(size: 12, weight: .medium))
+            (Text(error.kind == .cancelled ? "Stopped" : error.userMessage)
+                + (error.isRetryable ? Text(" · ") : Text("")))
+            if error.isRetryable {
+                Button("Try again", action: onRetry)
+                    .foregroundStyle(theme.accentColor)
+                    .buttonStyle(.plain)
             }
+        }
+        .font(theme.captionFont)
+        .foregroundStyle(theme.mutedTextColor)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contextMenu {
+            Button("Dismiss", systemImage: "xmark", action: onDismiss)
         }
     }
 }

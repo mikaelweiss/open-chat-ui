@@ -46,6 +46,22 @@ enum ConversationSearch {
     }
 }
 
+extension ChatWorkspace {
+    /// The text around the first message match, for showing under a search result. `nil` when only
+    /// the title matches.
+    public static func searchSnippet(for query: String, in conversation: ChatConversation) -> String? {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return nil }
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        for message in conversation.messages where message.role == .user || message.role == .assistant {
+            if let range = message.text.range(of: needle, options: options) {
+                return ChatSession.snippet(message.text, around: range)
+            }
+        }
+        return nil
+    }
+}
+
 /// Keeps everything in memory. Useful for previews, tests, and apps without history.
 public actor InMemoryConversationStore: ConversationStore {
     private var conversations: [UUID: ChatConversation]

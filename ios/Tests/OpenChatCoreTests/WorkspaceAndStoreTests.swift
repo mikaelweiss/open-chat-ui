@@ -204,6 +204,17 @@ struct ChatWorkspaceTests {
         #expect(try await store.loadConversations().first?.projectID == project.id)
     }
 
+    @Test("Search snippets come from the first matching message, and title-only matches have none")
+    func searchSnippets() {
+        let conversation = ChatConversation(title: "Trip ideas", items: [
+            .message(MessageItem(role: .user, text: "Where should we go?")),
+            .message(MessageItem(role: .assistant, parts: [.text("Sintra is an easy day trip from Lisbon.")]))
+        ])
+        #expect(ChatWorkspace.searchSnippet(for: "sintra", in: conversation) == "Sintra is an easy day trip from Lisbon.")
+        #expect(ChatWorkspace.searchSnippet(for: "trip ideas", in: conversation) == nil)
+        #expect(ChatWorkspace.searchSnippet(for: "  ", in: conversation) == nil)
+    }
+
     @Test("Deleting a project keeps its chats, outside any project")
     func deleteProjectKeepsChats() async throws {
         let conversation = ChatConversation(title: "Chat", items: [.message(MessageItem(role: .user, text: "x"))])

@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// Floating find bar that replaces the composer: query, "N of M", previous/next, and Done.
+/// Find bar that replaces the composer: a glass close button, the search field with its match count,
+/// and a previous and next capsule.
 struct FindInSessionBar: View {
     @Bindable var screen: ChatScreenState
 
@@ -15,9 +16,14 @@ struct FindInSessionBar: View {
     var body: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
+                GlassCircleButton(systemImage: "xmark", size: 48, accessibilityLabel: "Close find") {
+                    isFocused = false
+                    screen.isFindActive = false
+                }
+
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .foregroundStyle(theme.mutedTextColor)
+                        .foregroundStyle(theme.secondaryTextColor)
                     TextField("Find in session", text: $screen.findQuery)
                         .font(theme.bodyFont)
                         .foregroundStyle(theme.primaryTextColor)
@@ -26,42 +32,41 @@ struct FindInSessionBar: View {
                         .submitLabel(.search)
                         .onSubmit { step(forward: true) }
                     if hasQuery {
-                        Text(screen.find.label)
+                        Text("\(screen.find.total)")
                             .font(theme.captionFont)
                             .foregroundStyle(theme.secondaryTextColor)
                             .monospacedDigit()
                             .fixedSize()
+                            .accessibilityLabel(screen.find.label)
                     }
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 48)
+                .glassEffect(.regular, in: .capsule)
+
+                HStack(spacing: 0) {
                     Button {
                         step(forward: false)
                     } label: {
                         Image(systemName: "chevron.up")
+                            .frame(width: 40, height: 48)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Previous match")
                     Button {
                         step(forward: true)
                     } label: {
                         Image(systemName: "chevron.down")
+                            .frame(width: 40, height: 48)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Next match")
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(theme.primaryTextColor)
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-                .glassEffect(.regular, in: .capsule)
-
-                Button {
-                    isFocused = false
-                    screen.isFindActive = false
-                } label: {
-                    Text("Done")
-                        .font(theme.bodyFont.weight(.semibold))
-                        .foregroundStyle(theme.primaryTextColor)
-                        .padding(.horizontal, 16)
-                        .frame(height: 48)
-                }
-                .buttonStyle(.plain)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(screen.find.total > 0 ? theme.primaryTextColor : theme.mutedTextColor)
+                .disabled(screen.find.total == 0)
+                .padding(.horizontal, 4)
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
@@ -75,7 +80,7 @@ struct FindInSessionBar: View {
     }
 }
 
-/// "Conversation outline": searchable list of turns and headings; tapping one jumps to it.
+/// "Conversation outline": every message with who sent it and when; tapping one jumps to it.
 struct ConversationOutlineSheet: View {
     let session: ChatSession
     let onJump: (String) -> Void
@@ -85,27 +90,29 @@ struct ConversationOutlineSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
-    private var entries: [OutlineEntry] {
-        let all = session.outline
+    /// Every visible message in order, as one plain-text line each.
+    private var messages: [MessageItem] {
+        let all = session.conversation.messages.filter { ($0.role == .user || $0.role == .assistant) && !$0.text.isEmpty }
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return all }
-        return all.filter { $0.title.localizedCaseInsensitiveContains(needle) }
+        return all.filter { $0.text.localizedCaseInsensitiveContains(needle) }
     }
 
     var body: some View {
         OpenChatSheet(title: "Conversation outline", search: $query, searchPrompt: "Words from a message") {
-            if entries.isEmpty {
+            let messages = self.messages
+            if messages.isEmpty {
                 OpenChatSheetSection {
-                    OpenChatSheetRow(title: session.outline.isEmpty ? "Nothing to show yet." : "No turns match your search.")
+                    OpenChatSheetRow(title: session.conversation.messages.isEmpty ? "Nothing to show yet." : "No messages match your search.")
                 }
             } else {
                 OpenChatSheetSection {
-                    ForEach(entries, id: \.id) { entry in
+                    ForEach(messages) { message in
                         Button {
-                            onJump(entry.itemID)
+                            onJump(message.id)
                             dismiss()
                         } label: {
-                            row(for: entry)
+                            row(for: message)
                         }
                         .buttonStyle(.plain)
                     }
@@ -114,27 +121,45 @@ struct ConversationOutlineSheet: View {
         }
     }
 
-    private func row(for entry: OutlineEntry) -> some View {
-        let isTurn = entry.kind == .turn
-        let indent: CGFloat
-        if case .heading(let level) = entry.kind {
-            indent = CGFloat(max(level - 1, 0)) * 12
-        } else {
-            indent = 0
+    private func row(for message: MessageItem) -> some View {
+        let isUser = message.role == .user
+        return HStack(alignment: .top, spacing: 12) {
+            Group {
+                if isUser {
+                    Image(systemName: "person.crop.circle.fill")
+                        .resizable()
+                        .foregroundStyle(theme.secondaryTextColor)
+                } else if brand.mark != .none {
+                    OpenChatBrandMark(size: 16)
+                        .frame(width: 28, height: 28)
+                        .background(theme.elevatedSurfaceColor, in: Circle())
+                } else {
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(theme.accentColor)
+                        .frame(width: 28, height: 28)
+                        .background(theme.elevatedSurfaceColor, in: Circle())
+                }
+            }
+            .frame(width: 28, height: 28)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isUser ? "You" : brand.assistantName)
+                    .font(theme.captionFont)
+                    .foregroundStyle(theme.secondaryTextColor)
+                Text(MarkdownPlainText.from(message.text).replacingOccurrences(of: "\n", with: " "))
+                    .font(theme.bodyFont)
+                    .foregroundStyle(theme.primaryTextColor)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(message.createdAt.formatted(.dateTime.hour().minute().month(.abbreviated).day()))
+                    .font(theme.captionFont)
+                    .foregroundStyle(theme.mutedTextColor)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(isTurn ? "You" : brand.assistantName)
-                .font(theme.captionFont.weight(.semibold))
-                .foregroundStyle(isTurn ? theme.secondaryTextColor : theme.accentColor)
-            Text(entry.title)
-                .font(theme.bodyFont)
-                .foregroundStyle(theme.primaryTextColor)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-        }
-        .padding(.leading, indent)
         .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 }

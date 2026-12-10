@@ -180,9 +180,7 @@ struct MessageThreadView: View {
             VStack(alignment: .leading, spacing: 12) {
                 MarkdownMessageView(text: message.text, highlight: screen.activeHighlight)
                 if message.status == .incomplete {
-                    Text("This reply is incomplete.")
-                        .font(theme.captionFont)
-                        .foregroundStyle(theme.mutedTextColor)
+                    StoppedReplyRow(onRetry: message.id == lastAssistantMessageID && !session.isGenerating ? { session.send(.regenerate) } : nil)
                 }
                 if showsActions && !configuration.messageActions.isEmpty {
                     MessageActionBar(

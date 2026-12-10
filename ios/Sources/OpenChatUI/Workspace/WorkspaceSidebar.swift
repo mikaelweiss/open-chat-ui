@@ -181,9 +181,41 @@ struct WorkspaceSidebar: View {
                 .padding(.vertical, 8)
         } else {
             ForEach(workspace.searchResults) { conversation in
-                conversationRow(conversation)
+                searchResultRow(conversation)
             }
         }
+    }
+
+    /// Title with the matching text under it.
+    private func searchResultRow(_ conversation: ChatConversation) -> some View {
+        Button {
+            workspace.send(.selectSession(conversation.id))
+            onOpenChat()
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(conversation.title)
+                    .font(theme.bodyFont)
+                    .foregroundStyle(theme.primaryTextColor)
+                    .lineLimit(1)
+                if let snippet = ChatWorkspace.searchSnippet(for: searchText, in: conversation) {
+                    Text(highlighted(snippet))
+                        .font(theme.captionFont)
+                        .foregroundStyle(theme.mutedTextColor)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func highlighted(_ snippet: String) -> AttributedString {
+        var text = AttributedString(snippet)
+        MarkdownInlineRenderer.highlight(searchText, in: &text, color: theme.highlightColor)
+        return text
     }
 
     private func sectionHeader(_ title: String, isExpanded: Bool?, action: (() -> Void)?) -> some View {
