@@ -47,6 +47,11 @@ struct ChatToolbar: ToolbarContent {
         shell?.workspace.conversations.first { $0.id == session.conversation.id }
     }
 
+    private var project: ChatProject? {
+        guard let projectID = session.conversation.projectID else { return nil }
+        return shell?.workspace.projects.first { $0.id == projectID }
+    }
+
     var body: some ToolbarContent {
         if let shell, shell.options.contains(.sidebar) {
             ToolbarItem(placement: .navigation) {
@@ -54,6 +59,25 @@ struct ChatToolbar: ToolbarContent {
                     MenuBarsGlyph()
                 }
                 .accessibilityLabel("Open sidebar")
+            }
+        }
+        if let project, !isIncognito {
+            ToolbarSpacer(.fixed, placement: .navigation)
+            ToolbarItem(placement: .navigation) {
+                Button { screen.activeSheet = .projectPicker } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 13, weight: .medium))
+                        Text(project.name)
+                            .font(theme.bodyFont(size: 14, weight: .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(theme.primaryTextColor)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: 170)
+                }
+                .accessibilityLabel("Project: \(project.name)")
+                .accessibilityHint("Changes or removes the project")
             }
         }
         if isIncognito {
@@ -137,6 +161,13 @@ struct ChatToolbar: ToolbarContent {
                         screen.activeSheet = .projectPicker
                     } label: {
                         Label(saved.projectID == nil ? "Add to project" : "Change project", systemImage: "folder")
+                    }
+                    if saved.projectID != nil {
+                        Button {
+                            screen.removeFromProjectRequested = true
+                        } label: {
+                            Label("Remove from project", systemImage: "folder.badge.minus")
+                        }
                     }
                 }
                 Divider()

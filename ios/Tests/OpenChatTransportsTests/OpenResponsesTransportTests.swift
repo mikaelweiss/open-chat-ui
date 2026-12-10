@@ -87,6 +87,16 @@ struct OpenResponsesTransportTests {
         #expect(body["reasoning"] == ["effort": "none"])
     }
 
+    @Test("Every effort level goes out under its API name", arguments: [
+        (ReasoningEffort.minimal, "minimal"), (.xhigh, "xhigh"), (.max, "max")
+    ])
+    func effortNames(effort: ReasoningEffort, expected: String) {
+        let responses = OpenResponsesTransport.requestBody(for: ChatRequest(model: "m", items: [], reasoningEffort: effort))
+        #expect(responses["reasoning"]?["effort"]?.stringValue == expected)
+        let completions = ChatCompletionsTransport.requestBody(for: ChatRequest(model: "m", items: [], reasoningEffort: effort))
+        #expect(completions["reasoning_effort"]?.stringValue == expected)
+    }
+
     static let fixture: String = TransportTestSupport.sse([
         #"{"type":"response.created","response":{"id":"resp_1","model":"gpt-test","status":"in_progress"}}"#,
         #"{"type":"response.in_progress","response":{"id":"resp_1"}}"#,

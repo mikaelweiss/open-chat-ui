@@ -77,6 +77,10 @@ public struct ChatColorTokens: Sendable, Hashable, Codable {
     public var codeBackground: RGBAColor
     public var destructive: RGBAColor
     public var success: RGBAColor
+    /// Cautions, such as a usage warning beside an effort level. `nil` uses `defaultWarning`.
+    public var warning: RGBAColor?
+
+    public static let defaultWarning = RGBAColor.hex("#E0A040")
 
     public init(
         canvas: RGBAColor,
@@ -91,7 +95,8 @@ public struct ChatColorTokens: Sendable, Hashable, Codable {
         separator: RGBAColor,
         codeBackground: RGBAColor,
         destructive: RGBAColor,
-        success: RGBAColor
+        success: RGBAColor,
+        warning: RGBAColor? = nil
     ) {
         self.canvas = canvas
         self.surface = surface
@@ -106,6 +111,7 @@ public struct ChatColorTokens: Sendable, Hashable, Codable {
         self.codeBackground = codeBackground
         self.destructive = destructive
         self.success = success
+        self.warning = warning
     }
 }
 
@@ -178,7 +184,8 @@ public struct ChatTheme: Sendable, Hashable, Codable {
             separator: .hex("#F3F2EE").withAlpha(0.1),
             codeBackground: .hex("#161514"),
             destructive: .hex("#E5534B"),
-            success: .hex("#57A773")
+            success: .hex("#57A773"),
+            warning: .hex("#E8A33D")
         )
     )
 
@@ -196,7 +203,8 @@ public struct ChatTheme: Sendable, Hashable, Codable {
             separator: .hex("#1A1918").withAlpha(0.1),
             codeBackground: .hex("#F3F1EA"),
             destructive: .hex("#C9372C"),
-            success: .hex("#2F7D4F")
+            success: .hex("#2F7D4F"),
+            warning: .hex("#A8640A")
         )
     )
 }

@@ -20,7 +20,7 @@
 | **Ollama / LM Studio** | `.ollama(...)` / `.lmStudio(...)` | `.openResponses` | Local reasoning |
 | **Custom / Proxy** | `.proxy(baseURL:wireFormat:auth:model:backgroundRuns:)` | `.openResponses` (opt-in `.auto` fallback on `404`/`405`; opt-in background runs) | Both formats |
 | **Anthropic (Native)** | `AnthropicMessagesTransport` (`OpenChatProviders`) | Native `POST /v1/messages` | Extended thinking |
-| **Gemini (Native)** | `GeminiTransport` (`OpenChatProviders`) | Native `generateContent` | Thinking budget |
+| **Gemini (Native)** | `GeminiTransport` (`OpenChatProviders`) | Native `generateContent` | `thinkingLevel` for Gemini 3 and later, `thinkingBudget` for 1.x and 2.x |
 
 ### Background Runs (`ResumableChatTransport`)
 
@@ -47,3 +47,17 @@ Any `SpeechToTextProvider` can be paired independently with any `TextToSpeechPro
 | **Deepgram** | `POST /v1/listen` (`nova-3`) | — |
 | **Cartesia** | — | `POST /tts/bytes` (`sonic-2`) |
 | **Custom** | Custom `SpeechToTextProvider` conformance | Custom `TextToSpeechProvider` conformance |
+
+## Reasoning effort
+
+`ReasoningEffort` has Off, Minimal, Low, Medium, High, Extra (`xhigh`), and Max. Each `ModelDescriptor` lists the levels its model accepts in `reasoningEfforts`, its default in `defaultReasoningEffort`, and optional cautions in `effortWarnings`; the Model sheet shows only those levels.
+
+| Transport | Field | Mapping |
+| :--- | :--- | :--- |
+| Open Responses | `reasoning.effort` | Level name as is |
+| Chat Completions | `reasoning_effort` | Level name as is |
+| Anthropic Messages (`.effort`, default) | `output_config.effort` | Minimal sends `low`; Off sends `thinking: {"type": "disabled"}` |
+| Anthropic Messages (`.budgetTokens`) | `thinking.budget_tokens` | 2,048 / 8,192 / 24,576 / 32,000 tokens, for models before the effort parameter |
+| Gemini 3 and later | `thinkingConfig.thinkingLevel` | Off and Minimal send `minimal`; Extra and Max send `xhigh` |
+| Gemini 1.x and 2.x | `thinkingConfig.thinkingBudget` | 0 for Off, up to 32,768 tokens |
+

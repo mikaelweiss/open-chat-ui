@@ -85,6 +85,8 @@ final class ChatScreenState {
     var isRenaming = false
     var renameText = ""
     var isConfirmingDelete = false
+    /// Set by the session menu; `ChatView` performs the removal and confirms it.
+    var removeFromProjectRequested = false
 
     /// Sample photos pre-selected the first time the photos drawer opens. Consumed once.
     var initialSelectedPhotoIDs: [String]

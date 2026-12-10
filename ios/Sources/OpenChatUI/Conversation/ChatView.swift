@@ -131,6 +131,11 @@ public struct ChatView: View {
         } message: {
             Text("This can't be undone.")
         }
+        .onChange(of: screen.removeFromProjectRequested) { _, requested in
+            guard requested, let workspace = shellChrome?.workspace else { return }
+            screen.removeFromProjectRequested = false
+            assignProject(nil, in: workspace)
+        }
         .onChange(of: screen.findQuery) { _, query in
             screen.find.update(session.search(query))
             screen.scrollTarget = screen.find.currentItemID
@@ -363,6 +368,12 @@ public struct ChatView: View {
     /// Assigns the saved conversation to a project, or restarts an unsaved empty chat inside it.
     private func assignProject(_ projectID: UUID?, in workspace: ChatWorkspace) {
         let conversationID = session.conversation.id
+        let previous = session.conversation.projectID.flatMap { id in workspace.projects.first { $0.id == id } }
+        if let projectID, let project = workspace.projects.first(where: { $0.id == projectID }) {
+            screen.show("Moved to \(project.name)")
+        } else if projectID == nil, let previous {
+            screen.show("Removed from \(previous.name)")
+        }
         if workspace.conversations.contains(where: { $0.id == conversationID }) {
             workspace.send(.assignProject(conversationID: conversationID, projectID: projectID))
         } else {

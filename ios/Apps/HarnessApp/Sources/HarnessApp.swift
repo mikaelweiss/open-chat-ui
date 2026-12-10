@@ -198,6 +198,12 @@ struct HarnessScenarioView: View {
             )
             .task {
                 guard isInitialLaunch else { return }
+                if let title = HarnessModel.value(after: "--open-chat") {
+                    try? await Task.sleep(for: .seconds(1))
+                    if let conversation = build.workspace.conversations.first(where: { $0.title == title }) {
+                        build.workspace.send(.selectSession(conversation.id))
+                    }
+                }
                 for text in HarnessModel.messagesFromLaunchArguments() {
                     try? await Task.sleep(for: .seconds(1.5))
                     while build.workspace.activeSession?.isGenerating == true {

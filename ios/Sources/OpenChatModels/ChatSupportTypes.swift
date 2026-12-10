@@ -91,18 +91,26 @@ public enum FinishReason: String, Sendable, Hashable, Codable {
     }
 }
 
-public enum ReasoningEffort: String, Sendable, Hashable, Codable, CaseIterable {
+/// How hard a model thinks before answering, lowest first. Providers accept different subsets, so
+/// each `ModelDescriptor` lists the levels its model takes.
+public enum ReasoningEffort: String, Sendable, Hashable, Codable, CaseIterable, CodingKeyRepresentable {
     case none
+    case minimal
     case low
     case medium
     case high
+    case xhigh
+    case max
 
     public var displayName: String {
         switch self {
         case .none: return "Off"
+        case .minimal: return "Minimal"
         case .low: return "Low"
         case .medium: return "Medium"
         case .high: return "High"
+        case .xhigh: return "Extra"
+        case .max: return "Max"
         }
     }
 }
@@ -123,6 +131,8 @@ public struct ModelDescriptor: Sendable, Hashable, Codable, Identifiable {
     public var notice: String?
     /// The effort levels this model accepts, lowest first.
     public var reasoningEfforts: [ReasoningEffort]
+    /// Short cautions shown beside a level in the picker, such as "4× or more usage" for Max.
+    public var effortWarnings: [ReasoningEffort: String]
 
     public init(
         id: String,
@@ -136,7 +146,8 @@ public struct ModelDescriptor: Sendable, Hashable, Codable, Identifiable {
         defaultReasoningEffort: ReasoningEffort? = nil,
         isFeatured: Bool = true,
         notice: String? = nil,
-        reasoningEfforts: [ReasoningEffort] = [.low, .medium, .high]
+        reasoningEfforts: [ReasoningEffort] = [.low, .medium, .high],
+        effortWarnings: [ReasoningEffort: String] = [:]
     ) {
         self.id = id
         self.displayName = displayName
@@ -150,11 +161,12 @@ public struct ModelDescriptor: Sendable, Hashable, Codable, Identifiable {
         self.isFeatured = isFeatured
         self.notice = notice
         self.reasoningEfforts = reasoningEfforts
+        self.effortWarnings = effortWarnings
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, displayName, summary, supportsReasoning, supportsTools, supportsImages, supportsFiles
-        case contextWindow, defaultReasoningEffort, isFeatured, notice, reasoningEfforts
+        case contextWindow, defaultReasoningEffort, isFeatured, notice, reasoningEfforts, effortWarnings
     }
 
     /// Missing fields take their defaults, so partial model lists still decode.
@@ -172,7 +184,8 @@ public struct ModelDescriptor: Sendable, Hashable, Codable, Identifiable {
             defaultReasoningEffort: try container.decodeIfPresent(ReasoningEffort.self, forKey: .defaultReasoningEffort),
             isFeatured: try container.decodeIfPresent(Bool.self, forKey: .isFeatured) ?? true,
             notice: try container.decodeIfPresent(String.self, forKey: .notice),
-            reasoningEfforts: try container.decodeIfPresent([ReasoningEffort].self, forKey: .reasoningEfforts) ?? [.low, .medium, .high]
+            reasoningEfforts: try container.decodeIfPresent([ReasoningEffort].self, forKey: .reasoningEfforts) ?? [.low, .medium, .high],
+            effortWarnings: try container.decodeIfPresent([ReasoningEffort: String].self, forKey: .effortWarnings) ?? [:]
         )
     }
 }

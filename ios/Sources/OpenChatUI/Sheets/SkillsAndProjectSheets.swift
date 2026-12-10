@@ -115,46 +115,35 @@ struct ProjectPickerSheet: View {
 
     var body: some View {
         OpenChatSheet(title: currentProjectID == nil ? "Add to project" : "Change project", search: $query, searchPrompt: "Search projects") {
-
-            OpenChatSheetSection {
-                Button {
-                    isCreating = true
-                } label: {
-                    OpenChatSheetRow(systemImage: "plus", title: "Create a project")
+            if projects.isEmpty {
+                OpenChatSheetSection {
+                    OpenChatSheetRow(title: workspace.activeProjects.isEmpty ? "No projects yet. Create one with +." : "No projects match your search.")
                 }
-                .buttonStyle(.plain)
-            }
-
-            if !projects.isEmpty {
-                OpenChatSheetSection("Projects") {
+            } else {
+                OpenChatSheetSection {
                     ForEach(projects, id: \.id) { project in
                         Button {
                             onSelect(project.id)
                             dismiss()
                         } label: {
                             OpenChatSheetRow(systemImage: "folder", title: project.name) {
-                                SelectionCheckmark(isSelected: project.id == currentProjectID)
+                                HStack(spacing: 10) {
+                                    Text(ShortDate.text(for: project.updatedAt))
+                                        .font(theme.captionFont)
+                                        .foregroundStyle(theme.mutedTextColor)
+                                    SelectionCheckmark(isSelected: project.id == currentProjectID)
+                                }
                             }
                         }
                         .buttonStyle(.plain)
                     }
                 }
-            } else if !workspace.activeProjects.isEmpty {
-                OpenChatSheetSection {
-                    OpenChatSheetRow(title: "No projects match your search.")
-                }
             }
-
-            if currentProjectID != nil {
-                OpenChatSheetSection {
-                    Button {
-                        onSelect(nil)
-                        dismiss()
-                    } label: {
-                        OpenChatSheetRow(systemImage: "folder.badge.minus", title: "Remove from project")
-                    }
-                    .buttonStyle(.plain)
-                }
+        } trailing: {
+            Button {
+                isCreating = true
+            } label: {
+                Label("Create a project", systemImage: "plus")
             }
         }
         .sheet(isPresented: $isCreating) {

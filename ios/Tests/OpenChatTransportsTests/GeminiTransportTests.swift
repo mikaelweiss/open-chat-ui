@@ -33,7 +33,7 @@ struct GeminiTransportTests {
             required: ["city"]
         )
         let request = ChatRequest(
-            model: "gemini-test",
+            model: "gemini-2.5-flash",
             items: [
                 .message(MessageItem(role: .developer, text: "Use metric units.")),
                 .message(MessageItem(role: .user, parts: [.text("Weather?"), .image(photo)])),
@@ -72,9 +72,25 @@ struct GeminiTransportTests {
     }
 
     @Test func reasoningOffSendsZeroBudget() {
-        let body = GeminiTransport.requestBody(for: ChatRequest(model: "m", items: [], reasoningEffort: ReasoningEffort.none))
+        let body = GeminiTransport.requestBody(for: ChatRequest(model: "gemini-2.5-pro", items: [], reasoningEffort: ReasoningEffort.none))
         #expect(body["generationConfig"]?["thinkingConfig"]?["thinkingBudget"]?.intValue == 0)
         #expect(GeminiTransport.requestBody(for: ChatRequest(model: "m", items: []))["generationConfig"] == nil)
+    }
+
+    @Test("Gemini 3 and later get a thinking level instead of a budget", arguments: [
+        (ReasoningEffort.none, "minimal"), (.minimal, "minimal"), (.low, "low"), (.medium, "medium"), (.high, "high"), (.xhigh, "xhigh"), (.max, "xhigh")
+    ])
+    func thinkingLevel(effort: ReasoningEffort, expected: String) {
+        let body = GeminiTransport.requestBody(for: ChatRequest(model: "models/gemini-4-neon", items: [], reasoningEffort: effort))
+        #expect(body["generationConfig"]?["thinkingConfig"]?["thinkingLevel"]?.stringValue == expected)
+        #expect(body["generationConfig"]?["thinkingConfig"]?["thinkingBudget"] == nil)
+    }
+
+    @Test func onlyOlderModelsUseBudgets() {
+        #expect(GeminiTransport.usesThinkingBudget(model: "gemini-2.5-flash"))
+        #expect(GeminiTransport.usesThinkingBudget(model: "models/gemini-2.0-flash-thinking"))
+        #expect(!GeminiTransport.usesThinkingBudget(model: "gemini-3.1-pro-preview"))
+        #expect(!GeminiTransport.usesThinkingBudget(model: "gemini-4-argon"))
     }
 
     @Test func streamingRequestTargetsSSEEndpointWithGoogleKeyHeader() async throws {

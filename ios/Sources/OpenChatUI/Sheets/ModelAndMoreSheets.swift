@@ -37,6 +37,15 @@ struct ModelSelectorSheet: View {
                                         .padding(.vertical, 3)
                                         .background(theme.elevatedSurfaceColor, in: Capsule())
                                 }
+                                if let warning = model.effortWarnings[effort] {
+                                    Label(warning, systemImage: "exclamationmark.triangle")
+                                        .labelStyle(.titleAndIcon)
+                                        .font(theme.captionFont.weight(.medium))
+                                        .foregroundStyle(theme.warningColor)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(theme.warningColor.opacity(0.15), in: Capsule())
+                                }
                                 Spacer(minLength: 8)
                                 SelectionCheckmark(isSelected: effort == current)
                             }

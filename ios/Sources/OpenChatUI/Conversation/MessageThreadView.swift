@@ -88,7 +88,8 @@ struct MessageThreadView: View {
                     .id(Self.bottomID)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            // Clears the fade under the navigation bar, so the first message is never dimmed.
+            .padding(.top, 28)
             .padding(.bottom, 12)
             .coordinateSpace(name: Self.coordinateSpace)
         }

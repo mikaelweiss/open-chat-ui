@@ -161,7 +161,9 @@ enum ScenarioFactory {
             supportsReasoning: true,
             supportsImages: true,
             supportsFiles: true,
-            defaultReasoningEffort: .high
+            defaultReasoningEffort: .medium,
+            reasoningEfforts: [.low, .medium, .high, .xhigh, .max],
+            effortWarnings: [.max: "4× or more usage"]
         ),
         ModelDescriptor(
             id: "mock-quick",

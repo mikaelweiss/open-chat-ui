@@ -5,12 +5,21 @@ import FoundationNetworking
 import OpenChatModels
 import OpenChatTransports
 
+/// How the transport asks Claude to think.
+public enum AnthropicThinkingControl: Sendable, Hashable {
+    /// `output_config.effort`, for Claude models from Opus 4.5 on.
+    case effort
+    /// Extended thinking with `budget_tokens`, for older models.
+    case budgetTokens
+}
+
 /// Native Anthropic Messages API transport (`POST /v1/messages`) with extended thinking and tool use.
 public struct AnthropicMessagesTransport: ChatTransport {
     public var auth: any AuthProvider
     public var baseURL: URL
     public var apiVersion: String
     public var maxTokens: Int
+    public var thinkingControl: AnthropicThinkingControl
     public var httpClient: any HTTPClient
 
     public init(
@@ -18,12 +27,14 @@ public struct AnthropicMessagesTransport: ChatTransport {
         baseURL: URL = URL(string: "https://api.anthropic.com/v1")!,
         apiVersion: String = "2023-06-01",
         maxTokens: Int = 8_192,
+        thinkingControl: AnthropicThinkingControl = .effort,
         httpClient: any HTTPClient = URLSessionHTTPClient()
     ) {
         self.auth = auth
         self.baseURL = baseURL
         self.apiVersion = apiVersion
         self.maxTokens = maxTokens
+        self.thinkingControl = thinkingControl
         self.httpClient = httpClient
     }
 
@@ -46,7 +57,7 @@ public struct AnthropicMessagesTransport: ChatTransport {
     }
 
     public func makeURLRequest(for request: ChatRequest) async throws -> URLRequest {
-        let body = Self.requestBody(for: request, maxTokens: maxTokens)
+        let body = Self.requestBody(for: request, maxTokens: maxTokens, thinkingControl: thinkingControl)
         let data = Data(body.jsonString().utf8)
         let urlRequest = URLRequest.jsonPost(
             url: baseURL.appendingEndpointPath("messages"),
@@ -62,16 +73,30 @@ public struct AnthropicMessagesTransport: ChatTransport {
     /// Prefix that marks a reasoning item's opaque blob as a `redacted_thinking` payload rather than a signature.
     static let redactedPrefix = "anthropic-redacted:"
 
+    /// Thinking budgets for models that predate the `effort` parameter.
     public static func thinkingBudget(for effort: ReasoningEffort?) -> Int? {
         switch effort {
-        case .low?: return 2_048
+        case .minimal?, .low?: return 2_048
         case .medium?: return 8_192
         case .high?: return 24_576
+        case .xhigh?, .max?: return 32_000
         case ReasoningEffort.none?, nil: return nil
         }
     }
 
-    public static func requestBody(for request: ChatRequest, maxTokens: Int) -> JSONValue {
+    /// The `output_config.effort` value. Anthropic has no "minimal", so it maps to "low".
+    public static func effortValue(for effort: ReasoningEffort) -> String? {
+        switch effort {
+        case .none: return nil
+        case .minimal, .low: return "low"
+        case .medium: return "medium"
+        case .high: return "high"
+        case .xhigh: return "xhigh"
+        case .max: return "max"
+        }
+    }
+
+    public static func requestBody(for request: ChatRequest, maxTokens: Int, thinkingControl: AnthropicThinkingControl = .effort) -> JSONValue {
         var systemParts: [String] = []
         if let instructions = request.instructions?.trimmingCharacters(in: .whitespacesAndNewlines), !instructions.isEmpty {
             systemParts.append(instructions)
@@ -133,7 +158,7 @@ public struct AnthropicMessagesTransport: ChatTransport {
             }
         }
 
-        let budget = thinkingBudget(for: request.reasoningEffort)
+        let budget = thinkingControl == .budgetTokens ? thinkingBudget(for: request.reasoningEffort) : nil
         var tokens = request.maxOutputTokens ?? maxTokens
         if let budget, tokens <= budget {
             tokens = budget + 4_096
@@ -163,10 +188,25 @@ public struct AnthropicMessagesTransport: ChatTransport {
             case .function(let name): body["tool_choice"] = ["type": "tool", "name": .string(name)]
             }
         }
-        if let budget {
-            body["thinking"] = ["type": "enabled", "budget_tokens": .number(Double(budget))]
-        } else if let temperature = request.temperature {
-            body["temperature"] = .number(temperature)
+        switch thinkingControl {
+        case .budgetTokens:
+            if let budget {
+                body["thinking"] = ["type": "enabled", "budget_tokens": .number(Double(budget))]
+            } else if let temperature = request.temperature {
+                body["temperature"] = .number(temperature)
+            }
+        case .effort:
+            if let effort = request.reasoningEffort, let value = effortValue(for: effort) {
+                // Thinking stays adaptive, the model default, which fixes the temperature.
+                body["output_config"] = ["effort": .string(value)]
+            } else {
+                if request.reasoningEffort == ReasoningEffort.none {
+                    body["thinking"] = ["type": "disabled"]
+                }
+                if let temperature = request.temperature {
+                    body["temperature"] = .number(temperature)
+                }
+            }
         }
         return .object(body)
     }

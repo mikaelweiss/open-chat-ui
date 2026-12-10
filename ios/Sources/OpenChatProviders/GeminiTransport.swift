@@ -67,14 +67,34 @@ public struct GeminiTransport: ChatTransport {
 
     // MARK: - Request encoding
 
+    /// Thinking budgets for Gemini 2.x, which predates `thinkingLevel`.
     public static func thinkingBudget(for effort: ReasoningEffort?) -> Int? {
         switch effort {
-        case .low?: return 1_024
+        case .minimal?, .low?: return 1_024
         case .medium?: return 8_192
         case .high?: return 24_576
+        case .xhigh?, .max?: return 32_768
         case ReasoningEffort.none?: return 0
         case nil: return nil
         }
+    }
+
+    /// The `thinkingLevel` value for Gemini 3 and later. Those models can't turn thinking off, so Off
+    /// becomes the lowest level, and Max becomes the highest.
+    public static func thinkingLevel(for effort: ReasoningEffort) -> String {
+        switch effort {
+        case .none, .minimal: return "minimal"
+        case .low: return "low"
+        case .medium: return "medium"
+        case .high: return "high"
+        case .xhigh, .max: return "xhigh"
+        }
+    }
+
+    /// Gemini 1.x and 2.x take a token budget; later models take a named level.
+    public static func usesThinkingBudget(model: String) -> Bool {
+        let name = model.split(separator: "/").last.map(String.init) ?? model
+        return name.hasPrefix("gemini-2") || name.hasPrefix("gemini-1")
     }
 
     public static func requestBody(for request: ChatRequest) -> JSONValue {
@@ -161,8 +181,14 @@ public struct GeminiTransport: ChatTransport {
             body["toolConfig"] = ["functionCallingConfig": mode]
         }
         var generationConfig: [String: JSONValue] = [:]
-        if let budget = thinkingBudget(for: request.reasoningEffort) {
-            generationConfig["thinkingConfig"] = ["thinkingBudget": .number(Double(budget)), "includeThoughts": .bool(budget > 0)]
+        if let effort = request.reasoningEffort {
+            if usesThinkingBudget(model: request.model) {
+                if let budget = thinkingBudget(for: effort) {
+                    generationConfig["thinkingConfig"] = ["thinkingBudget": .number(Double(budget)), "includeThoughts": .bool(budget > 0)]
+                }
+            } else {
+                generationConfig["thinkingConfig"] = ["thinkingLevel": .string(thinkingLevel(for: effort)), "includeThoughts": true]
+            }
         }
         if let temperature = request.temperature {
             generationConfig["temperature"] = .number(temperature)

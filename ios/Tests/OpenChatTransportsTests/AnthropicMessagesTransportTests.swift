@@ -155,7 +155,7 @@ struct AnthropicMessagesTransportTests {
 
     @Test func thinkingBudgetRaisesMaxTokensAndDropsTemperature() {
         let request = ChatRequest(model: "m", items: [.message(MessageItem(role: .user, text: "Hi"))], reasoningEffort: .high, temperature: 0.7)
-        let body = AnthropicMessagesTransport.requestBody(for: request, maxTokens: 8_192)
+        let body = AnthropicMessagesTransport.requestBody(for: request, maxTokens: 8_192, thinkingControl: .budgetTokens)
         #expect(body["thinking"]?["type"]?.stringValue == "enabled")
         #expect(body["thinking"]?["budget_tokens"]?.intValue == 24_576)
         let maxTokens = body["max_tokens"]?.intValue ?? 0
@@ -163,9 +163,32 @@ struct AnthropicMessagesTransportTests {
         #expect(body["temperature"] == nil)
 
         let off = ChatRequest(model: "m", items: [], reasoningEffort: ReasoningEffort.none, temperature: 0.7)
-        let offBody = AnthropicMessagesTransport.requestBody(for: off, maxTokens: 512)
+        let offBody = AnthropicMessagesTransport.requestBody(for: off, maxTokens: 512, thinkingControl: .budgetTokens)
         #expect(offBody["thinking"] == nil)
         #expect(offBody["temperature"]?.doubleValue == 0.7)
+    }
+
+    @Test("Effort goes in output_config, Minimal becomes low, and Off disables thinking", arguments: [
+        (ReasoningEffort.minimal, "low"), (.low, "low"), (.medium, "medium"), (.high, "high"), (.xhigh, "xhigh"), (.max, "max")
+    ])
+    func effortParameter(effort: ReasoningEffort, expected: String) {
+        let request = ChatRequest(model: "m", items: [.message(MessageItem(role: .user, text: "Hi"))], reasoningEffort: effort, temperature: 0.7)
+        let body = AnthropicMessagesTransport.requestBody(for: request, maxTokens: 8_192)
+        #expect(body["output_config"]?["effort"]?.stringValue == expected)
+        #expect(body["thinking"] == nil)
+        #expect(body["temperature"] == nil)
+        #expect(body["max_tokens"]?.intValue == 8_192)
+    }
+
+    @Test func effortOffDisablesThinkingAndUnsetLeavesDefaults() {
+        let off = AnthropicMessagesTransport.requestBody(for: ChatRequest(model: "m", items: [], reasoningEffort: ReasoningEffort.none, temperature: 0.7), maxTokens: 512)
+        #expect(off["output_config"] == nil)
+        #expect(off["thinking"]?["type"]?.stringValue == "disabled")
+        #expect(off["temperature"]?.doubleValue == 0.7)
+
+        let unset = AnthropicMessagesTransport.requestBody(for: ChatRequest(model: "m", items: []), maxTokens: 512)
+        #expect(unset["output_config"] == nil)
+        #expect(unset["thinking"] == nil)
     }
 
     @Test func sendsAuthAndVersionHeadersToMessagesEndpoint() async throws {

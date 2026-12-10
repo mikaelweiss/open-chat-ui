@@ -45,6 +45,7 @@ extension ChatTheme {
     public var codeBackgroundColor: Color { Color(chatColor: colors.codeBackground) }
     public var destructiveColor: Color { Color(chatColor: colors.destructive) }
     public var successColor: Color { Color(chatColor: colors.success) }
+    public var warningColor: Color { Color(chatColor: colors.warning ?? ChatColorTokens.defaultWarning) }
 
     /// 1pt card border: primary text at 8% opacity (white on the dark theme).
     public var hairlineColor: Color { Color(chatColor: colors.primaryText.withAlpha(0.08)) }
