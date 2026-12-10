@@ -65,13 +65,14 @@ struct ChatTopBar: View {
         LinearGradient(
             stops: [
                 .init(color: theme.canvasColor, location: 0),
-                .init(color: theme.canvasColor.opacity(0.85), location: 0.5),
+                .init(color: theme.canvasColor, location: 0.5),
+                .init(color: theme.canvasColor.opacity(0.75), location: 0.72),
                 .init(color: .clear, location: 1)
             ],
             startPoint: .top,
             endPoint: .bottom
         )
-        .padding(.bottom, -16)
+        .padding(.bottom, -32)
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
     }
