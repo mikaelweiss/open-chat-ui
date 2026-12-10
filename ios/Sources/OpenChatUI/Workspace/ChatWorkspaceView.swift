@@ -161,7 +161,13 @@ public struct ChatWorkspaceView: View {
                         RoundedRectangle(cornerRadius: Self.chatCornerRadius * progress, style: .continuous)
                             .ignoresSafeArea()
                     }
-                    .shadow(color: .black.opacity(0.35 * progress), radius: 16, x: -2)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Self.chatCornerRadius * progress, style: .continuous)
+                            .strokeBorder(theme.primaryTextColor.opacity(0.16 * progress), lineWidth: 1)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                    }
+                    .shadow(color: .black.opacity(0.4 * progress), radius: 18, x: -2)
                     .offset(x: sidebarWidth * progress)
             }
             .simultaneousGesture(sidebarDragGesture(width: sidebarWidth), including: isSidebarOpen ? .all : .none)
@@ -293,7 +299,8 @@ public struct ChatWorkspaceView: View {
 
     /// Follows horizontal drags and settles open or closed from where the drag would end.
     private func sidebarDragGesture(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 10)
+        // Screen coordinates: the chat moves under the finger, so its own space would feed back and jitter.
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { value in
                 if isSidebarDragHorizontal == nil {
                     isSidebarDragHorizontal = abs(value.translation.width) > abs(value.translation.height)
