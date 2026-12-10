@@ -45,10 +45,20 @@ public enum OpenChatShareAccess: String, Sendable, Hashable, CaseIterable {
 /// Publishes chats and artifacts as links on the host app's own servers. OpenChatUI only draws the
 /// Share sheets; without a provider it falls back to the system share sheet with the content itself.
 public protocol OpenChatSharingProvider: Sendable {
-    /// A link to the chat as it stands now. Later messages aren't included.
-    func shareLink(for conversation: ChatConversation, access: OpenChatShareAccess) async throws -> URL
+    /// The access choices the Share sheet offers. One choice hides the picker.
+    var supportedAccess: [OpenChatShareAccess] { get }
+    /// Who can open the chat's link now, `.onlyMe` when it has none.
+    func currentAccess(for conversationID: UUID) async -> OpenChatShareAccess
+    /// Sets who can open the chat's link. `.anyoneWithLink` returns a link to the chat as it stands
+    /// now, without later messages; `.onlyMe` turns any existing link off and returns `nil`.
+    func setAccess(_ access: OpenChatShareAccess, for conversation: ChatConversation) async throws -> URL?
     /// A link to the artifact's latest version.
     func shareLink(for artifact: ArtifactItem, conversationID: UUID) async throws -> URL
+}
+
+extension OpenChatSharingProvider {
+    public var supportedAccess: [OpenChatShareAccess] { OpenChatShareAccess.allCases }
+    public func currentAccess(for conversationID: UUID) async -> OpenChatShareAccess { .onlyMe }
 }
 
 public typealias ToolResultViewRenderer = @MainActor (ToolResultItem, any CapabilityViewContext) -> AnyView

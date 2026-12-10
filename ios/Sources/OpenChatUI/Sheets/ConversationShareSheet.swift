@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// "Share": who can open the link, then a link from the app's sharing service handed to the system
-/// share sheet. Only the messages so far are shared.
+/// "Share": who can open the chat's link, then the link handed to the system share sheet. Choosing
+/// "Only you have access" turns an existing link off. Only the messages so far are shared.
 struct ConversationShareSheet: View {
     let conversation: ChatConversation
     let sharing: any OpenChatSharingProvider
 
     @Environment(\.chatTheme) private var theme
     @State private var access: OpenChatShareAccess = .anyoneWithLink
-    @State private var isCreating = false
+    @State private var isWorking = false
     @State private var link: SharedLink?
     @State private var errorText: String?
 
@@ -17,18 +17,46 @@ struct ConversationShareSheet: View {
         var id: URL { url }
     }
 
+    private var footer: String {
+        if let errorText { return errorText }
+        return access == .onlyMe ? "Only you can see this chat." : "Only messages up to this point will be shared."
+    }
+
     var body: some View {
         OpenChatSheet(title: "Share") {
             OpenChatSheetSection {
                 OpenChatSheetRow(systemImage: "bubble.left.and.text.bubble.right", title: conversation.title)
             }
-            OpenChatSheetSection("Who has access", footer: errorText ?? "Only messages up to this point will be shared.") {
-                accessRow(.onlyMe, title: "Only you have access", systemImage: "lock")
-                accessRow(.anyoneWithLink, title: "Anyone with the link", systemImage: "globe")
+            if sharing.supportedAccess.count > 1 {
+                OpenChatSheetSection("Who has access", footer: footer) {
+                    ForEach(sharing.supportedAccess, id: \.self) { option in
+                        Button {
+                            choose(option)
+                        } label: {
+                            OpenChatSheetRow(systemImage: option == .onlyMe ? "lock" : "globe", title: title(for: option)) {
+                                SelectionCheckmark(isSelected: access == option)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isWorking)
+                    }
+                }
+            } else {
+                OpenChatSheetSection(footer: footer) {
+                    EmptyView()
+                }
             }
-            SheetPrimaryButton(title: isCreating ? "Creating link..." : "Share link", systemImage: "square.and.arrow.up", isEnabled: !isCreating) {
-                createLink()
+            SheetPrimaryButton(
+                title: isWorking ? "Working..." : "Share link",
+                systemImage: "square.and.arrow.up",
+                isEnabled: !isWorking && access == .anyoneWithLink
+            ) {
+                shareLink()
             }
+        }
+        .task {
+            let current = await sharing.currentAccess(for: conversation.id)
+            access = sharing.supportedAccess.contains(current) ? current : (sharing.supportedAccess.first ?? .anyoneWithLink)
         }
         #if os(iOS)
         .sheet(item: $link) { link in
@@ -38,32 +66,48 @@ struct ConversationShareSheet: View {
         #endif
     }
 
-    private func accessRow(_ option: OpenChatShareAccess, title: String, systemImage: String) -> some View {
-        Button {
-            access = option
-        } label: {
-            OpenChatSheetRow(systemImage: systemImage, title: title) {
-                SelectionCheckmark(isSelected: access == option)
-            }
+    private func title(for option: OpenChatShareAccess) -> String {
+        switch option {
+        case .onlyMe: return "Only you have access"
+        case .anyoneWithLink: return "Anyone with the link"
         }
-        .buttonStyle(.plain)
     }
 
-    private func createLink() {
-        isCreating = true
+    /// Turning the link off happens right away; opening it up waits for Share link.
+    private func choose(_ option: OpenChatShareAccess) {
+        guard option != access else { return }
+        let previous = access
+        access = option
+        guard option == .onlyMe else { return }
+        run {
+            _ = try await sharing.setAccess(.onlyMe, for: conversation)
+        } onFailure: {
+            access = previous
+        }
+    }
+
+    private func shareLink() {
+        run {
+            guard let url = try await sharing.setAccess(.anyoneWithLink, for: conversation) else { return }
+            #if os(iOS)
+            link = SharedLink(url: url)
+            #else
+            OpenChatPasteboard.copy(url.absoluteString)
+            #endif
+        } onFailure: {}
+    }
+
+    private func run(_ work: @escaping @MainActor () async throws -> Void, onFailure: @escaping @MainActor () -> Void) {
+        isWorking = true
         errorText = nil
         Task {
-            defer { isCreating = false }
+            defer { isWorking = false }
             do {
-                let url = try await sharing.shareLink(for: conversation, access: access)
-                #if os(iOS)
-                link = SharedLink(url: url)
-                #else
-                OpenChatPasteboard.copy(url.absoluteString)
-                #endif
+                try await work()
             } catch {
-                OpenChatLog(category: "UI.Share").error("Creating a share link failed: \(ChatError.wrap(error).diagnosticMessage)")
-                errorText = "The link couldn't be created. Try again."
+                OpenChatLog(category: "UI.Share").error("Changing chat sharing failed: \(ChatError.wrap(error).diagnosticMessage)")
+                errorText = "That didn't work. Check your connection and try again."
+                onFailure()
             }
         }
     }
