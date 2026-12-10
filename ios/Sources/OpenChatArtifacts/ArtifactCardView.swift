@@ -38,7 +38,7 @@ public struct ArtifactCardView: View {
                     }
                     if let snippet = Self.snippet(for: document) {
                         Text(snippet)
-                            .font(theme.codeFont)
+                            .font(document.contentType == .code ? theme.codeFont : theme.captionFont)
                             .foregroundStyle(theme.mutedTextColor)
                             .lineLimit(3)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -61,7 +61,10 @@ public struct ArtifactCardView: View {
     /// The first lines of text-based artifacts. Web content is better seen in the viewer.
     static func snippet(for document: ArtifactDocument) -> String? {
         switch document.contentType {
-        case .markdown, .code:
+        case .markdown:
+            let text = MarkdownPlainText.from(document.content).trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        case .code:
             let lines = document.content.split(separator: "\n", omittingEmptySubsequences: true).prefix(3)
             let text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : text
@@ -113,41 +116,39 @@ public struct ArtifactViewerSheet: View {
     // MARK: Chrome
 
     private var topBar: some View {
-        ZStack {
+        HStack(spacing: 12) {
+            GlassEffectContainer {
+                GlassCircleButton(systemImage: "xmark", size: 44, accessibilityLabel: "Close") {
+                    dismiss()
+                }
+            }
             Text(title)
                 .font(theme.bodyFont.weight(.semibold))
                 .foregroundStyle(theme.primaryTextColor)
                 .lineLimit(1)
-                .padding(.horizontal, 120)
-            HStack {
-                GlassEffectContainer {
-                    GlassCircleButton(systemImage: "xmark", size: 44, accessibilityLabel: "Close") {
-                        dismiss()
-                    }
-                }
-                Spacer()
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        shareButton
-                        Menu {
-                            Button {
-                                draftTitle = title
-                                isEditingDetails = true
-                            } label: {
-                                Label("Edit details", systemImage: "pencil")
-                            }
-                            if let text = copyableText {
-                                Button {
-                                    context.copyToClipboard(text)
-                                } label: {
-                                    Label("Copy", systemImage: "doc.on.doc")
-                                }
-                            }
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity)
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    shareButton
+                    Menu {
+                        Button {
+                            draftTitle = title
+                            isEditingDetails = true
                         } label: {
-                            glassIcon("ellipsis")
+                            Label("Edit details", systemImage: "pencil")
                         }
-                        .accessibilityLabel("More")
+                        if let text = copyableText {
+                            Button {
+                                context.copyToClipboard(text)
+                            } label: {
+                                Label("Copy", systemImage: "doc.on.doc")
+                            }
+                        }
+                    } label: {
+                        glassIcon("ellipsis")
                     }
+                    .accessibilityLabel("More")
                 }
             }
         }
@@ -189,17 +190,20 @@ public struct ArtifactViewerSheet: View {
             }
         case .artifact:
             if let document = ArtifactDocument(artifact: artifact) {
-                if let html = document.webHTML {
-                    webContent(html: html, allowsFollowUp: true)
-                } else {
-                    ScrollView([.vertical, .horizontal]) {
-                        Text(document.content)
-                            .font(theme.codeFont)
-                            .foregroundStyle(theme.primaryTextColor)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(16)
+                switch document.contentType {
+                case .html, .svg:
+                    if let html = document.webHTML {
+                        webContent(html: html, allowsFollowUp: true)
                     }
+                case .markdown:
+                    ScrollView {
+                        MarkdownMessageView(text: document.content)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 16)
+                    }
+                case .code:
+                    CodeDocumentView(language: document.language, code: document.content)
                 }
             } else {
                 unavailable

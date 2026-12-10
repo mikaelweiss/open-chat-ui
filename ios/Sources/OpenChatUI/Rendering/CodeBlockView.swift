@@ -65,6 +65,10 @@ public struct CodeBlockView: View {
     }
 
     private var highlighted: AttributedString {
+        Self.highlight(code, language: language, theme: theme)
+    }
+
+    static func highlight(_ code: String, language: String?, theme: ChatTheme) -> AttributedString {
         let palette = theme.syntaxPalette
         let tokens = SyntaxHighlighter.tokenize(code, language: SyntaxHighlighter.Language(label: language))
         var result = AttributedString()
@@ -85,6 +89,41 @@ public struct CodeBlockView: View {
         Task {
             try? await Task.sleep(for: .seconds(1.6))
             didCopy = false
+        }
+    }
+}
+
+/// Full-screen code: line numbers in a muted gutter beside syntax-colored, selectable text that
+/// scrolls both ways.
+public struct CodeDocumentView: View {
+    public var language: String?
+    public var code: String
+
+    @Environment(\.chatTheme) private var theme
+
+    public init(language: String?, code: String) {
+        self.language = language
+        self.code = code
+    }
+
+    private var lineCount: Int {
+        max(1, code.split(separator: "\n", omittingEmptySubsequences: false).count)
+    }
+
+    public var body: some View {
+        ScrollView([.vertical, .horizontal]) {
+            HStack(alignment: .top, spacing: 14) {
+                Text((1...lineCount).map(String.init).joined(separator: "\n"))
+                    .foregroundStyle(theme.mutedTextColor)
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityHidden(true)
+                Text(CodeBlockView.highlight(code, language: language, theme: theme))
+                    .textSelection(.enabled)
+            }
+            .font(theme.codeFont)
+            .lineSpacing(3)
+            .fixedSize()
+            .padding(16)
         }
     }
 }

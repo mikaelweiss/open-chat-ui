@@ -79,11 +79,31 @@ struct ArtifactDocument: Sendable, Hashable {
         }
     }
 
+    /// System font and colors that follow light and dark mode, for pages that bring no styling.
+    static let defaultStyle = #"<meta name="color-scheme" content="light dark"><style>body{font:-apple-system-body;margin:20px;line-height:1.45}</style>"#
+
+    /// A page with no stylesheet, `<style>` block, or inline style would show black text on the
+    /// dark viewer.
+    static func isUnstyled(_ html: String) -> Bool {
+        let lowered = html.lowercased()
+        return !lowered.contains("<style") && !lowered.contains("style=") && !lowered.contains("stylesheet")
+    }
+
+    /// Places the default style inside the head, after any doctype, so the page stays in standards mode.
+    static func addingDefaultStyle(to html: String) -> String {
+        for pattern in [#"<head(\s[^>]*)?>"#, #"<html(\s[^>]*)?>"#, #"<!doctype[^>]*>"#] {
+            if let range = html.range(of: pattern, options: [.regularExpression, .caseInsensitive]) {
+                return String(html[..<range.upperBound]) + defaultStyle + String(html[range.upperBound...])
+            }
+        }
+        return defaultStyle + html
+    }
+
     /// HTML for the sandboxed web view. SVG is wrapped in a minimal centered page.
     var webHTML: String? {
         switch contentType {
         case .html:
-            return content
+            return Self.isUnstyled(content) ? Self.addingDefaultStyle(to: content) : content
         case .svg:
             return "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>html,body{margin:0;height:100%;background:transparent}body{display:flex;align-items:center;justify-content:center}svg{max-width:100%;max-height:100%}</style></head><body>\(content)</body></html>"
         case .markdown, .code:

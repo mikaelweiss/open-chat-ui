@@ -16,6 +16,7 @@ public struct ChatView: View {
     @State private var greetingDate = Date()
     @State private var pendingArtifact: ArtifactItem?
     private let initialSheet: ChatInitialSheet?
+    private let initialArtifactID: String?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -36,6 +37,7 @@ public struct ChatView: View {
     ///   - initialDrawer: Opens the camera or photos drawer on first appearance, for Harness scenarios.
     ///   - initialSelectedPhotoIDs: `previewPhotos` IDs already selected when the photos drawer first opens.
     ///   - initialSheet: Opens a sheet on first appearance, for Harness scenarios.
+    ///   - initialArtifactID: Opens that artifact full screen on first appearance, for Harness scenarios.
     public init(
         session: ChatSession,
         configuration: OpenChatConfiguration,
@@ -43,10 +45,12 @@ public struct ChatView: View {
         initialDraftAttachments: [ChatAttachment] = [],
         initialDrawer: ComposerDrawer? = nil,
         initialSelectedPhotoIDs: [String] = [],
-        initialSheet: ChatInitialSheet? = nil
+        initialSheet: ChatInitialSheet? = nil,
+        initialArtifactID: String? = nil
     ) {
         self.session = session
         self.initialSheet = initialSheet
+        self.initialArtifactID = initialArtifactID
         self.configuration = configuration
         self.shellChrome = shellChrome
         let screen = ChatScreenState(drawer: initialDrawer, draftAttachments: initialDraftAttachments, initialSelectedPhotoIDs: initialSelectedPhotoIDs)
@@ -119,9 +123,13 @@ public struct ChatView: View {
             context.theme = theme
         }
         .task {
-            guard let initialSheet else { return }
+            guard initialSheet != nil || initialArtifactID != nil else { return }
             try? await Task.sleep(for: .milliseconds(600))
-            screen.activeSheet = sheet(for: initialSheet)
+            if let initialSheet {
+                screen.activeSheet = sheet(for: initialSheet)
+            } else if let initialArtifactID, let artifact = session.activityItems.first(where: { $0.id == initialArtifactID }) {
+                screen.fullScreenArtifact = artifact
+            }
         }
         .onChange(of: theme) { _, newTheme in
             context.theme = newTheme

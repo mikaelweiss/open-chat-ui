@@ -517,6 +517,37 @@ enum Fixtures {
             payload: payloadJSON(filePayload),
             createdAt: date(minutesAgo: 1)
         )
+        let guidePayload = ArtifactPayload(
+            title: "Streak habits guide",
+            contentType: .markdown,
+            content: """
+            # Streak habits guide
+
+            A streak works when the daily step is **small enough to finish on a bad day**.
+
+            ## Pick the step
+            - One task you can finish in under 10 minutes
+            - Tied to something you already do, like coffee or a commute
+            - Easy to check: done or not done
+
+            ## When you miss a day
+            1. Don't restart from zero in your head. Count the week, not the run.
+            2. Do the smallest version of the task the next day.
+            3. Look at *why* you missed it before changing the plan.
+
+            > Consistency beats intensity.
+            """
+        )
+        let guide = ArtifactItem(
+            id: "art_guide",
+            kind: .artifact,
+            title: guidePayload.title,
+            mimeType: "text/markdown",
+            storage: .inline(guidePayload.content),
+            capabilityID: CapabilityID.artifact,
+            payload: payloadJSON(guidePayload),
+            createdAt: date(minutesAgo: 1)
+        )
         return ChatConversation(
             id: uuid(5),
             title: "Task streak tools",
@@ -525,6 +556,7 @@ enum Fixtures {
                 assistant("msg_art_reply", "Here's a calculator you can try right here, a habit tracker page, and your task history as a CSV file.", minutesAgo: 2),
                 .artifact(widgetArtifact),
                 .artifact(artifact),
+                .artifact(guide),
                 .artifact(file)
             ],
             createdAt: date(minutesAgo: 4),

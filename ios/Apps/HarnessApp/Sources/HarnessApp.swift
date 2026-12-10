@@ -50,6 +50,11 @@ final class HarnessModel {
         }
     }
 
+    static func value(after flag: String, in arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
     /// `--sheet <name>` opens a chat sheet on launch, such as `summary` or `model`.
     static func sheetFromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> ChatInitialSheet? {
         guard let index = arguments.firstIndex(of: "--sheet"), arguments.indices.contains(index + 1) else { return nil }
@@ -186,7 +191,8 @@ struct HarnessScenarioView: View {
                 initialDraftAttachments: isInitialLaunch ? build.draftAttachments : [],
                 initialDrawer: isInitialLaunch ? mock.openDrawer.map { ComposerDrawer($0) } : nil,
                 initialSelectedPhotoIDs: isInitialLaunch ? build.selectedPhotoIDs : [],
-                initialSheet: isInitialLaunch ? HarnessModel.sheetFromLaunchArguments() : nil
+                initialSheet: isInitialLaunch ? HarnessModel.sheetFromLaunchArguments() : nil,
+                initialArtifactID: isInitialLaunch ? HarnessModel.value(after: "--artifact") : nil
             )
             .task {
                 guard isInitialLaunch else { return }

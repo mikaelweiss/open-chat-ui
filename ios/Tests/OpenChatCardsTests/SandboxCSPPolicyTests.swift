@@ -78,19 +78,26 @@ struct SandboxCSPPolicyTests {
     func injectAfterHead() {
         let html = "<!doctype html><html lang=\"en\"><HEAD><title>T</title></HEAD><body>Hi</body></html>"
         let result = SandboxCSPPolicy.strict.inject(into: html)
-        #expect(result == "<!doctype html><html lang=\"en\"><HEAD>" + SandboxCSPPolicy.strict.metaTag() + "<title>T</title></HEAD><body>Hi</body></html>")
+        #expect(result == "<!doctype html><html lang=\"en\"><HEAD>" + SandboxCSPPolicy.strict.metaTag() + SandboxCSPPolicy.viewportTag + "<title>T</title></HEAD><body>Hi</body></html>")
     }
 
     @Test("Without a head, a new head is created after the doctype")
     func injectWithoutHead() {
-        let meta = SandboxCSPPolicy.strict.metaTag()
+        let meta = SandboxCSPPolicy.strict.metaTag() + SandboxCSPPolicy.viewportTag
         #expect(SandboxCSPPolicy.strict.inject(into: "<!DOCTYPE html><body>Hi</body>") == "<!DOCTYPE html><head>" + meta + "</head><body>Hi</body>")
         #expect(SandboxCSPPolicy.strict.inject(into: "<p>Hi</p>") == "<head>" + meta + "</head><p>Hi</p>")
     }
 
+    @Test("A mobile viewport is added only when the page has none")
+    func viewportOnlyWhenMissing() {
+        let own = #"<head><meta name="viewport" content="width=320"></head><p>Hi</p>"#
+        #expect(SandboxCSPPolicy.strict.inject(into: own) == "<head>" + SandboxCSPPolicy.strict.metaTag() + #"<meta name="viewport" content="width=320"></head><p>Hi</p>"#)
+        #expect(SandboxCSPPolicy.strict.inject(into: "<p>Hi</p>").contains(SandboxCSPPolicy.viewportTag))
+    }
+
     @Test("A <header> element is not mistaken for <head>")
     func headerIsNotHead() {
-        let meta = SandboxCSPPolicy.strict.metaTag()
+        let meta = SandboxCSPPolicy.strict.metaTag() + SandboxCSPPolicy.viewportTag
         #expect(SandboxCSPPolicy.strict.inject(into: "<header>Top</header>") == "<head>" + meta + "</head><header>Top</header>")
     }
 
@@ -113,7 +120,7 @@ struct SandboxCSPPolicyTests {
         "\u{00A0}<!doctype html><head><script>evil()</script>"
     ])
     func hostileHeadTags(html: String) {
-        let meta = SandboxCSPPolicy.strict.metaTag()
+        let meta = SandboxCSPPolicy.strict.metaTag() + SandboxCSPPolicy.viewportTag
         #expect(SandboxCSPPolicy.strict.inject(into: html).hasPrefix("<head>" + meta + "</head>"))
     }
 
@@ -121,7 +128,7 @@ struct SandboxCSPPolicyTests {
     func quotedGreaterThanInHead() {
         let html = "<!doctype html><html lang='en'><head data-x=\"a>b\"><title>T</title>"
         let result = SandboxCSPPolicy.strict.inject(into: html)
-        #expect(result == "<!doctype html><head>" + SandboxCSPPolicy.strict.metaTag() + "</head><html lang='en'><head data-x=\"a>b\"><title>T</title>")
+        #expect(result == "<!doctype html><head>" + SandboxCSPPolicy.strict.metaTag() + SandboxCSPPolicy.viewportTag + "</head><html lang='en'><head data-x=\"a>b\"><title>T</title>")
     }
 }
 
@@ -213,5 +220,39 @@ struct FilesCapabilityTests {
     func rejectsMalformedMIMEType() throws {
         let artifact = try FilesCapability.makeFileArtifact(filename: "data.json", mimeType: "text/html; charset=\"x\"", text: "{}", base64Data: nil)
         #expect(artifact.mimeType == "application/json")
+    }
+}
+
+@Suite("Artifact page defaults")
+struct ArtifactPageDefaultsTests {
+    @Test("Unstyled pages get readable defaults inside the head, after the doctype")
+    func unstyledPageGetsDefaults() {
+        let style = ArtifactDocument.defaultStyle
+        #expect(ArtifactDocument.addingDefaultStyle(to: "<!doctype html><html><head><title>T</title></head><body>Hi</body></html>")
+            == "<!doctype html><html><head>" + style + "<title>T</title></head><body>Hi</body></html>")
+        #expect(ArtifactDocument.addingDefaultStyle(to: "<!doctype html><html lang=\"en\"><body>Hi</body></html>")
+            == "<!doctype html><html lang=\"en\">" + style + "<body>Hi</body></html>")
+        #expect(ArtifactDocument.addingDefaultStyle(to: "<p>Hi</p>") == style + "<p>Hi</p>")
+    }
+
+    @Test("Pages with any styling keep their own look", arguments: [
+        "<html><head><style>body{color:red}</style></head></html>",
+        "<p style=\"color:red\">Hi</p>",
+        "<link rel=\"stylesheet\" href=\"a.css\">"
+    ])
+    func styledPagesAreUntouched(html: String) {
+        let document = ArtifactDocument(title: "T", contentType: .html, content: html)
+        #expect(document.webHTML == html)
+    }
+}
+
+@Suite("Artifact card snippets")
+struct ArtifactCardSnippetTests {
+    @Test("Markdown previews as plain text and code keeps its first lines")
+    func snippets() {
+        let markdown = ArtifactDocument(title: "T", contentType: .markdown, content: "# Guide\n\nA streak is **small**.")
+        #expect(ArtifactCardView.snippet(for: markdown) == "Guide\n\nA streak is small.")
+        let code = ArtifactDocument(title: "T", contentType: .code, content: "let a = 1\n\nlet b = 2\nlet c = 3\nlet d = 4")
+        #expect(ArtifactCardView.snippet(for: code) == "let a = 1\nlet b = 2\nlet c = 3")
     }
 }

@@ -23,6 +23,8 @@ Add `--send "<text>"` (repeatable) to send messages after launch, one turn at a 
 
 Add `--sheet <name>` to open a chat sheet on launch: `model`, `more`, `connectors`, `skills`, `project-picker`, `outline`, `activity`, or `summary` (the first activity row's Summary).
 
+Add `--artifact <id>` to open an artifact full screen on launch, for example `art_guide` (Markdown) or `art_tracker` (HTML) in `artifacts-and-files`.
+
 ## Switching Scenarios Without Relaunching
 
 Open the sidebar and tap Settings. The Settings sheet lists every scenario; tap one to rebuild the app in that state. The `Live endpoint and audio` row opens the same sheet as `--scenario live`.

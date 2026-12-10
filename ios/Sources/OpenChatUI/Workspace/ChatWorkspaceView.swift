@@ -56,6 +56,7 @@ public struct ChatWorkspaceView: View {
     private let initialDrawer: ComposerDrawer?
     private let initialSelectedPhotoIDs: [String]
     private let initialSheet: ChatInitialSheet?
+    private let initialArtifactID: String?
 
     @State private var isSidebarOpen: Bool
     /// Horizontal travel of an in-progress sidebar drag, in points.
@@ -80,7 +81,8 @@ public struct ChatWorkspaceView: View {
         initialDraftAttachments: [ChatAttachment] = [],
         initialDrawer: ComposerDrawer? = nil,
         initialSelectedPhotoIDs: [String] = [],
-        initialSheet: ChatInitialSheet? = nil
+        initialSheet: ChatInitialSheet? = nil,
+        initialArtifactID: String? = nil
     ) {
         self.workspace = workspace
         self.configuration = configuration
@@ -89,6 +91,7 @@ public struct ChatWorkspaceView: View {
         self.initialDrawer = initialDrawer
         self.initialSelectedPhotoIDs = initialSelectedPhotoIDs
         self.initialSheet = initialSheet
+        self.initialArtifactID = initialArtifactID
         _isSidebarOpen = State(initialValue: isSidebarInitiallyOpen && options.contains(.sidebar))
         _selectedTab = State(initialValue: initialTab)
     }
@@ -196,7 +199,8 @@ public struct ChatWorkspaceView: View {
                     initialDraftAttachments: isInitialSession(session) ? initialDraftAttachments : [],
                     initialDrawer: isInitialSession(session) ? initialDrawer : nil,
                     initialSelectedPhotoIDs: isInitialSession(session) ? initialSelectedPhotoIDs : [],
-                    initialSheet: isInitialSession(session) ? initialSheet : nil
+                    initialSheet: isInitialSession(session) ? initialSheet : nil,
+                    initialArtifactID: isInitialSession(session) ? initialArtifactID : nil
                 )
                 .id(ObjectIdentifier(session))
             } else {

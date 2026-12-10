@@ -54,8 +54,11 @@ public struct SandboxCSPPolicy: Sendable, Hashable {
     /// The tag goes right after `<head>` when nothing but a doctype or `<html>` tag comes before it.
     /// Otherwise a new head holding the tag is inserted at the start (after the doctype, if any),
     /// so no script or resource can load before the policy applies.
+    ///
+    /// Pages without their own viewport tag also get a mobile one, so they render at device width
+    /// instead of a zoomed-out desktop width.
     public func inject(into html: String) -> String {
-        let meta = metaTag()
+        let meta = metaTag() + (Self.hasViewport(html) ? "" : Self.viewportTag)
         if let head = html.range(of: Self.headStartTagPattern, options: [.regularExpression, .caseInsensitive]),
            Self.isDocumentPreamble(html[..<head.lowerBound]) {
             return String(html[..<head.upperBound]) + meta + String(html[head.upperBound...])
@@ -65,6 +68,12 @@ public struct SandboxCSPPolicy: Sendable, Hashable {
             return String(html[..<doctype.upperBound]) + wrapped + String(html[doctype.upperBound...])
         }
         return wrapped + html
+    }
+
+    static let viewportTag = #"<meta name="viewport" content="width=device-width, initial-scale=1">"#
+
+    static func hasViewport(_ html: String) -> Bool {
+        html.range(of: #"<meta[^>]+name\s*=\s*["']?viewport"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     // MARK: Validation
