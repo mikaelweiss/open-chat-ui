@@ -41,8 +41,7 @@ struct ConnectorsSheet: View {
 
     var body: some View {
         @Bindable var preferences = self.preferences
-        NavigationStack {
-            SheetScaffold(title: "Connectors") {
+        SheetScaffold(title: "Connectors") {
                 SheetSection(footer: configuration.features.connectorDiscovery
                     ? "Suggests connectors that could help with a request."
                     : "Connector discovery isn't available in this app.") {
@@ -70,10 +69,9 @@ struct ConnectorsSheet: View {
                     .buttonStyle(.plain)
                     .disabled(configuration.onAddCustomConnector == nil)
                 }
-            }
-            .navigationDestination(for: String.self) { connectorID in
-                ConnectorDetailView(connectorID: connectorID, session: session, configuration: configuration)
-            }
+                .navigationDestination(for: String.self) { connectorID in
+                    ConnectorDetailView(connectorID: connectorID, session: session, configuration: configuration)
+                }
         }
         .sheet(isPresented: $isAddingCustom) {
             AddCustomConnectorSheet(configuration: configuration)

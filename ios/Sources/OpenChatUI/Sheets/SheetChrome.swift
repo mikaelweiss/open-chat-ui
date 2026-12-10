@@ -1,88 +1,94 @@
 import SwiftUI
 
-/// Sheet header: circular glass button at the leading edge and a centered title.
-struct SheetHeader<Trailing: View>: View {
-    let title: String
-    var leadingSystemImage: String = "xmark"
-    var leadingLabel: String = "Close"
-    let onLeading: @MainActor () -> Void
-    @ViewBuilder var trailing: () -> Trailing
-
-    @Environment(\.chatTheme) private var theme
-
-    var body: some View {
-        ZStack {
-            Text(title)
-                .font(theme.bodyFont.weight(.semibold))
-                .foregroundStyle(theme.primaryTextColor)
-                .lineLimit(1)
-                .padding(.horizontal, 56)
-            HStack {
-                GlassEffectContainer {
-                    GlassCircleButton(systemImage: leadingSystemImage, size: 36, accessibilityLabel: leadingLabel) {
-                        onLeading()
-                    }
-                }
-                Spacer()
-                trailing()
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 16)
-        .padding(.bottom, 8)
-    }
-}
-
-extension SheetHeader where Trailing == EmptyView {
-    init(title: String, leadingSystemImage: String = "xmark", leadingLabel: String = "Close", onLeading: @escaping @MainActor () -> Void) {
-        self.init(title: title, leadingSystemImage: leadingSystemImage, leadingLabel: leadingLabel, onLeading: onLeading) {
-            EmptyView()
-        }
-    }
-}
-
-/// Dark sheet body: header plus a scrolling column of grouped sections.
-struct SheetScaffold<Content: View>: View {
+/// Sheet page on a native navigation stack: inline title, system Close (or Back when pushed), and the
+/// system scroll edge blur under the bar. A root page owns its stack, so pushed pages and
+/// `NavigationLink`s inside it work without the presenter adding one.
+struct SheetScaffold<Content: View, Trailing: View>: View {
     let title: String
     /// Defaults to dismissing the sheet.
     var onClose: (@MainActor () -> Void)?
-    /// Pushed detail pages show a back chevron instead of a close button.
+    /// Pushed pages get the system back button instead of Close and live in the parent's stack.
     var isPushed = false
+    /// Adds native search to the page's navigation bar.
+    var search: Binding<String>?
+    var searchPrompt = "Search"
     @ViewBuilder var content: () -> Content
+    @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.chatTheme) private var theme
     @Environment(\.dismiss) private var dismiss
 
-    init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+    init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content, @ViewBuilder trailing: @escaping () -> Trailing) {
         self.title = title
         self.onClose = onClose
         self.isPushed = isPushed
+        self.search = search
+        self.searchPrompt = searchPrompt
         self.content = content
+        self.trailing = trailing
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            SheetHeader(
-                title: title,
-                leadingSystemImage: isPushed ? "chevron.left" : "xmark",
-                leadingLabel: isPushed ? "Back" : "Close"
-            ) {
-                if let onClose { onClose() } else { dismiss() }
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    content()
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
-            }
-            .scrollDismissesKeyboard(.interactively)
+        if isPushed {
+            page
+        } else {
+            NavigationStack { page }
+                .presentationBackground(theme.canvasColor)
         }
+    }
+
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                content()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .scrollDismissesKeyboard(.interactively)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.canvasColor.ignoresSafeArea())
-        .presentationBackground(theme.canvasColor)
-        .openChatHidesNavigationBar()
+        .navigationTitle(title)
+        .openChatInlineNavigationTitle()
+        .modifier(OptionalSearch(text: search, prompt: searchPrompt))
+        .toolbar {
+            if !isPushed {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) {
+                        if let onClose { onClose() } else { dismiss() }
+                    }
+                }
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                trailing()
+            }
+        }
+        .tint(theme.primaryTextColor)
+    }
+}
+
+extension SheetScaffold where Trailing == EmptyView {
+    init(title: String, onClose: (@MainActor () -> Void)? = nil, isPushed: Bool = false, search: Binding<String>? = nil, searchPrompt: String = "Search", @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, onClose: onClose, isPushed: isPushed, search: search, searchPrompt: searchPrompt, content: content) { EmptyView() }
+    }
+}
+
+/// `.searchable` only when a binding is supplied.
+private struct OptionalSearch: ViewModifier {
+    let text: Binding<String>?
+    let prompt: String
+
+    func body(content: Content) -> some View {
+        if let text {
+            #if os(iOS)
+            content.searchable(text: text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+            #else
+            content.searchable(text: text, prompt: prompt)
+            #endif
+        } else {
+            content
+        }
     }
 }
 
@@ -203,38 +209,6 @@ struct SelectionCheckmark: View {
             .foregroundStyle(theme.accentColor)
             .opacity(isSelected ? 1 : 0)
             .accessibilityHidden(!isSelected)
-    }
-}
-
-/// Rounded search field used in sheets.
-struct SheetSearchField: View {
-    let prompt: String
-    @Binding var text: String
-
-    @Environment(\.chatTheme) private var theme
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(theme.mutedTextColor)
-            TextField(prompt, text: $text)
-                .font(theme.bodyFont)
-                .foregroundStyle(theme.primaryTextColor)
-                .autocorrectionDisabled()
-            if !text.isEmpty {
-                Button {
-                    text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(theme.mutedTextColor)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(theme.surfaceColor, in: RoundedRectangle(cornerRadius: theme.radii.chip, style: .continuous))
     }
 }
 

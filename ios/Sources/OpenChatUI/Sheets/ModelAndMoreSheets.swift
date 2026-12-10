@@ -69,8 +69,7 @@ struct MoreOptionsSheet: View {
 
     var body: some View {
         @Bindable var preferences = configuration.preferences
-        NavigationStack {
-            SheetScaffold(title: "More") {
+        SheetScaffold(title: "More") {
                 SheetSection {
                     SheetRow(
                         systemImage: "magnifyingglass.circle",
@@ -117,7 +116,6 @@ struct MoreOptionsSheet: View {
                     }
                     .buttonStyle(.plain)
                 }
-            }
         }
         .onChange(of: preferences.permissionMode) {
             session.capabilities = configuration.makeCapabilityRegistry()

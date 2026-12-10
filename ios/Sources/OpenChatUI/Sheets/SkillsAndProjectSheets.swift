@@ -20,8 +20,7 @@ struct SkillsSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: "Skills") {
-            SheetSearchField(prompt: "Search skills", text: $query)
+        SheetScaffold(title: "Skills", search: $query, searchPrompt: "Search skills") {
             if session.configuration.skills.isEmpty {
                 SheetSection {
                     SheetRow(title: "No skills are set up in this app.")
@@ -113,8 +112,7 @@ struct ProjectPickerSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: currentProjectID == nil ? "Add to project" : "Change project") {
-            SheetSearchField(prompt: "Search projects", text: $query)
+        SheetScaffold(title: currentProjectID == nil ? "Add to project" : "Change project", search: $query, searchPrompt: "Search projects") {
 
             SheetSection {
                 Button {
@@ -178,27 +176,7 @@ struct ProjectPickerSheet: View {
 struct CreateProjectSheet: View {
     let onCreate: (_ name: String, _ goal: String) -> Void
 
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var goal = ""
-
-    private var trimmedName: String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
     var body: some View {
-        SheetScaffold(title: "New project") {
-            SheetTextInput(label: "What are you working on?", prompt: "Project name", text: $name)
-            SheetTextInput(
-                label: "What are you trying to achieve?",
-                prompt: "Describe your goal, the audience, and anything to keep in mind.",
-                text: $goal,
-                lineLimit: 4...10
-            )
-            SheetPrimaryButton(title: "Create project", isEnabled: !trimmedName.isEmpty) {
-                onCreate(trimmedName, goal.trimmingCharacters(in: .whitespacesAndNewlines))
-                dismiss()
-            }
-        }
+        ProjectDetailsSheet(title: "Create a project", onSave: onCreate)
     }
 }

@@ -96,84 +96,62 @@ public struct ArtifactViewerSheet: View {
     }
 
     public var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.canvasColor.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) { topBar }
-            .task { prepareShareFile() }
-            .alert("Edit details", isPresented: $isEditingDetails) {
-                TextField("Title", text: $draftTitle)
-                Button("Cancel", role: .cancel) {}
-                Button("Save") {
-                    let trimmed = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty { title = trimmed }
+        NavigationStack {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(theme.canvasColor.ignoresSafeArea())
+                .navigationTitle(title)
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(role: .close) { dismiss() }
+                    }
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        shareButton
+                        Menu {
+                            Button {
+                                draftTitle = title
+                                isEditingDetails = true
+                            } label: {
+                                Label("Edit details", systemImage: "pencil")
+                            }
+                            if let text = copyableText {
+                                Button {
+                                    context.copyToClipboard(text)
+                                } label: {
+                                    Label("Copy", systemImage: "doc.on.doc")
+                                }
+                            }
+                        } label: {
+                            Label("More", systemImage: "ellipsis")
+                        }
+                    }
                 }
-            } message: {
-                Text("Change the title shown for this artifact.")
+        }
+        .tint(theme.primaryTextColor)
+        .task { prepareShareFile() }
+        .alert("Edit details", isPresented: $isEditingDetails) {
+            TextField("Title", text: $draftTitle)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let trimmed = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { title = trimmed }
             }
+        } message: {
+            Text("Change the title shown for this artifact.")
+        }
     }
 
     // MARK: Chrome
 
-    private var topBar: some View {
-        HStack(spacing: 12) {
-            GlassEffectContainer {
-                GlassCircleButton(systemImage: "xmark", size: 44, accessibilityLabel: "Close") {
-                    dismiss()
-                }
-            }
-            Text(title)
-                .font(theme.bodyFont.weight(.semibold))
-                .foregroundStyle(theme.primaryTextColor)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity)
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    shareButton
-                    Menu {
-                        Button {
-                            draftTitle = title
-                            isEditingDetails = true
-                        } label: {
-                            Label("Edit details", systemImage: "pencil")
-                        }
-                        if let text = copyableText {
-                            Button {
-                                context.copyToClipboard(text)
-                            } label: {
-                                Label("Copy", systemImage: "doc.on.doc")
-                            }
-                        }
-                    } label: {
-                        glassIcon("ellipsis")
-                    }
-                    .accessibilityLabel("More")
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-    }
-
     @ViewBuilder private var shareButton: some View {
         if let shareURL {
-            ShareLink(item: shareURL) { glassIcon("square.and.arrow.up") }
-                .accessibilityLabel("Share")
+            ShareLink(item: shareURL) { Label("Share", systemImage: "square.and.arrow.up") }
         } else if let text = copyableText {
-            ShareLink(item: text) { glassIcon("square.and.arrow.up") }
-                .accessibilityLabel("Share")
+            ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }
         }
-    }
-
-    private func glassIcon(_ systemImage: String) -> some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(theme.primaryTextColor)
-            .frame(width: 44, height: 44)
-            .contentShape(Circle())
-            .glassEffect(.regular.interactive(), in: .circle)
     }
 
     // MARK: Content

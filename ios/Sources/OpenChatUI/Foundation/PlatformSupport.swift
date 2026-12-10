@@ -92,11 +92,32 @@ struct ActivityShareSheet: UIViewControllerRepresentable {
 #endif
 
 extension View {
-    /// Hides the navigation bar where one exists; OpenChatUI sheets draw their own header.
+    /// Inline navigation title on iOS; other platforms have one style.
     @ViewBuilder
-    func openChatHidesNavigationBar() -> some View {
+    func openChatInlineNavigationTitle() -> some View {
         #if os(iOS)
-        toolbar(.hidden, for: .navigationBar)
+        navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
+    }
+
+    /// Native search that a toolbar Search button presents, so the large title stays in place until
+    /// someone searches.
+    @ViewBuilder
+    func openChatSearch(text: Binding<String>, isPresented: Binding<Bool>, prompt: String) -> some View {
+        #if os(iOS)
+        searchable(text: text, isPresented: isPresented, placement: .navigationBarDrawer(displayMode: .automatic), prompt: prompt)
+        #else
+        searchable(text: text, isPresented: isPresented, prompt: prompt)
+        #endif
+    }
+
+    /// Large navigation title that collapses into the bar on scroll, on iOS.
+    @ViewBuilder
+    func openChatLargeNavigationTitle() -> some View {
+        #if os(iOS)
+        toolbarTitleDisplayMode(.large)
         #else
         self
         #endif

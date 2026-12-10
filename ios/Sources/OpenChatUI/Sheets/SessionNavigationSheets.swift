@@ -93,8 +93,7 @@ struct ConversationOutlineSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: "Conversation outline") {
-            SheetSearchField(prompt: "Search this chat", text: $query)
+        SheetScaffold(title: "Conversation outline", search: $query, searchPrompt: "Words from a message") {
             if entries.isEmpty {
                 SheetSection {
                     SheetRow(title: session.outline.isEmpty ? "Nothing to show yet." : "No turns match your search.")
