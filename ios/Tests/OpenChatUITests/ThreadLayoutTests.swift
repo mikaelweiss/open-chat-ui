@@ -106,6 +106,23 @@ struct ThreadLayoutTests {
         )
         #expect(rows.map(\.id) == ["u1"])
     }
+
+    @Test("The latest user message is the one a sent turn scrolls to the top")
+    func latestUserMessage() {
+        let rows = ThreadLayout.rows(items: [user("u1"), assistant("m1"), user("u2"), call("a")], isGenerating: true)
+        #expect(ThreadLayout.latestUserMessageID(in: rows) == "u2")
+        #expect(ThreadLayout.latestUserMessageID(in: []) == nil)
+    }
+
+    @Test("Trailing space fills the viewport under a short turn and vanishes once the turn is taller", arguments: [
+        (800.0, nil as Double?, 800.0),
+        (800.0, 300.0, 500.0),
+        (800.0, 800.0, 0.0),
+        (800.0, 1_200.0, 0.0)
+    ])
+    func trailingSpace(viewport: Double, turnHeight: Double?, expected: Double) {
+        #expect(ThreadLayout.trailingSpace(viewportHeight: viewport, latestTurnHeight: turnHeight) == expected)
+    }
 }
 
 @Suite("ToolStepFormatter")
@@ -153,4 +170,5 @@ struct ToolStepFormatterTests {
         let call = ToolCallItem(callID: "1", name: "delete_reminder", argumentsJSON: argumentsJSON)
         #expect(ToolStepFormatter.targetSummary(for: call) == expected)
     }
+
 }

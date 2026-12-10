@@ -318,8 +318,9 @@ struct ChatComposerView: View {
         session.draft = ""
         screen.draftAttachments = []
         screen.drawer = nil
+        isTextFocused = false
+        screen.isComposerFocusRequested = false
         session.send(.sendMessage(text: text, attachments: attachments))
-        screen.scrollTarget = MessageThreadView.bottomID
     }
 
     private func toggleDictation() {

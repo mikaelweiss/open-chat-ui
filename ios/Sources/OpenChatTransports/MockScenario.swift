@@ -118,8 +118,8 @@ public enum MockScenario: String, CaseIterable, Sendable {
 
 extension MockTransport {
     /// A transport scripted with the replies for a Harness scenario.
-    public convenience init(scenario: MockScenario, eventDelay: Duration = .zero) {
-        self.init(steps: scenario.replySteps, eventDelay: eventDelay)
+    public convenience init(scenario: MockScenario, eventDelay: Duration = .zero, fallbackText: String = "This is a sample response.") {
+        self.init(steps: scenario.replySteps, eventDelay: eventDelay, fallbackText: fallbackText)
     }
 }
 

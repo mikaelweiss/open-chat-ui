@@ -125,6 +125,23 @@ struct HarnessBuild {
 /// Wires OpenChatUI, every opt-in capability, and the mock or live transport. No app logic lives here.
 @MainActor
 enum ScenarioFactory {
+    /// Long enough to stream past the bottom of the screen, so sends exercise the scroll behavior.
+    static let sampleReply = """
+    Here's a walk through how I'd approach it, step by step.
+
+    **1. Start with the goal.** Write one sentence that says what done looks like. It keeps every later choice honest, and it gives you something to check against when the work drifts.
+
+    **2. List what you already have.** Notes, links, half-finished drafts, and people who know the area all count. Most projects start further along than they feel.
+
+    **3. Pick the smallest next step.** Something you can finish in under an hour. Momentum matters more than the perfect plan, and a finished small step teaches you what the next one should be.
+
+    **4. Set a checkpoint.** Choose a day to look back at what worked and what didn't. Adjust the plan then, not every time something feels off.
+
+    **5. Share it early.** A rough version in front of someone else beats a polished version nobody has seen. Feedback is cheapest before you've committed.
+
+    If you tell me more about what you're working on, I can turn this into a plan with real dates and first steps.
+    """
+
     static let brand = OpenChatBrandConfig(appName: "OpenChat", assistantName: "OpenChat")
 
     static let mockModels: [ModelDescriptor] = [
@@ -198,7 +215,7 @@ enum ScenarioFactory {
         let previewPhotos = mock == .photosDrawer ? SamplePhotos.make() : []
         let configuration = OpenChatConfiguration(
             endpoint: endpoint,
-            transport: isLive ? nil : MockTransport(scenario: mock, eventDelay: .milliseconds(18)),
+            transport: isLive ? nil : MockTransport(scenario: mock, eventDelay: .milliseconds(18), fallbackText: Self.sampleReply),
             brand: brand,
             capabilities: capabilities,
             registry: registry,

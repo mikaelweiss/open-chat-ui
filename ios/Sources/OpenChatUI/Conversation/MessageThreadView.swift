@@ -11,7 +11,21 @@ struct MessageThreadView: View {
     @Environment(\.chatTheme) private var theme
     @Environment(\.chatBrand) private var brand
 
+    @State private var viewportHeight: Double = 0
+    @State private var visibleBottom: Double = 0
+    /// Where the latest user message sits in the content, keyed by its ID so a reading from an older
+    /// turn never applies to a new one.
+    @State private var latestUserOffset: (id: String, minY: Double)?
+    @State private var contentEndMinY: Double?
+    /// The just-sent user message, until the thread has scrolled it to the top.
+    @State private var sentMessageID: String?
+    /// Lazy rows settle to their real heights after a chat opens. Until the person scrolls or sends,
+    /// the thread stays pinned to its end so that settling doesn't leave it short.
+    @State private var holdsEndOnOpen = true
+    @State private var position = ScrollPosition(edge: .bottom)
+
     static let bottomID = "thread-bottom"
+    private static let coordinateSpace = "thread-content"
 
     private var registry: CapabilityViewRegistry { configuration.registry }
 
@@ -28,60 +42,103 @@ struct MessageThreadView: View {
         session.conversation.messages.last { $0.role == .assistant }?.id
     }
 
-    /// Changes whenever streamed content grows, so the thread can follow the reply.
-    private var streamFingerprint: Int {
-        var hasher = Hasher()
-        hasher.combine(session.conversation.items.count)
-        if let last = session.conversation.items.last {
-            switch last {
-            case .message(let message): hasher.combine(message.text.count)
-            case .reasoning(let reasoning): hasher.combine(reasoning.displayText.count)
-            default: hasher.combine(last.id)
-            }
-        }
-        hasher.combine(session.isGenerating)
-        return hasher.finalize()
+    private func latestTurnHeight(latestUserID: String?) -> Double? {
+        guard let offset = latestUserOffset, offset.id == latestUserID, let end = contentEndMinY else { return nil }
+        return end - offset.minY
+    }
+
+    /// A long latest turn whose user message was never laid out needs no space below it.
+    private func trailingSpace(latestUserID: String?) -> Double {
+        let turnHeight = latestTurnHeight(latestUserID: latestUserID)
+        guard turnHeight != nil || sentMessageID != nil else { return 0 }
+        return ThreadLayout.trailingSpace(viewportHeight: viewportHeight, latestTurnHeight: turnHeight)
+    }
+
+    private var hasContentBelow: Bool {
+        guard let end = contentEndMinY else { return false }
+        return end - visibleBottom > 120
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    ForEach(rows) { row in
-                        rowView(row)
-                            .id(row.id)
-                    }
-                    if let error = session.lastError, error.kind != .cancelled {
-                        ChatErrorRow(
-                            error: error,
-                            onRetry: { session.send(.regenerate) },
-                            onDismiss: { session.send(.dismissError) }
-                        )
-                    }
-                    Color.clear
-                        .frame(height: 1)
-                        .id(Self.bottomID)
+        let rows = self.rows
+        let latestUserID = ThreadLayout.latestUserMessageID(in: rows)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                ForEach(rows) { row in
+                    rowView(row)
+                        .id(row.id)
+                        .onGeometryChange(for: Double.self) { $0.frame(in: .named(Self.coordinateSpace)).minY } action: { minY in
+                            if row.id == latestUserID { latestUserOffset = (row.id, minY) }
+                        }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentSize.height - (geometry.contentOffset.y + geometry.containerSize.height) > 120
-            } action: { _, isUp in
-                screen.isScrolledUp = isUp
-            }
-            .onChange(of: screen.scrollTarget) { _, target in
-                guard let target else { return }
-                withAnimation(.snappy) {
-                    proxy.scrollTo(target, anchor: target == Self.bottomID ? .bottom : .center)
+                if let error = session.lastError, error.kind != .cancelled {
+                    ChatErrorRow(
+                        error: error,
+                        onRetry: { session.send(.regenerate) },
+                        onDismiss: { session.send(.dismissError) }
+                    )
                 }
-                screen.scrollTarget = nil
+                Color.clear
+                    .frame(height: 1)
+                    .onGeometryChange(for: Double.self) { $0.frame(in: .named(Self.coordinateSpace)).minY } action: { minY in
+                        contentEndMinY = minY
+                    }
+                Color.clear
+                    .frame(height: trailingSpace(latestUserID: latestUserID))
+                    .id(Self.bottomID)
             }
-            .onChange(of: streamFingerprint) {
-                guard !screen.isScrolledUp, !screen.isFindActive else { return }
-                proxy.scrollTo(Self.bottomID, anchor: .bottom)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+            .coordinateSpace(name: Self.coordinateSpace)
+        }
+        .scrollPosition($position)
+        .scrollDismissesKeyboard(.interactively)
+        .onScrollGeometryChange(for: Double.self) { geometry in
+            geometry.containerSize.height - 20
+        } action: { _, height in
+            viewportHeight = height
+        }
+        .onScrollGeometryChange(for: Double.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top + geometry.containerSize.height
+        } action: { _, bottom in
+            visibleBottom = bottom
+        }
+        .onScrollGeometryChange(for: Double.self) { geometry in
+            geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
+        } action: { _, _ in
+            guard holdsEndOnOpen else { return }
+            position.scrollTo(edge: .bottom)
+        }
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting { holdsEndOnOpen = false }
+        }
+        .onChange(of: hasContentBelow, initial: true) { _, isBelow in
+            screen.isScrolledUp = isBelow
+        }
+        .onChange(of: screen.scrollTarget) { _, target in
+            guard let target else { return }
+            holdsEndOnOpen = false
+            withAnimation(.snappy) {
+                if target == Self.bottomID {
+                    position.scrollTo(edge: .bottom)
+                } else {
+                    position.scrollTo(id: target, anchor: .center)
+                }
+            }
+            screen.scrollTarget = nil
+        }
+        .onChange(of: latestUserID) { _, newID in
+            guard let newID else { return }
+            holdsEndOnOpen = false
+            sentMessageID = newID
+            Task { @MainActor in
+                await Task.yield()
+                withAnimation(.smooth(duration: 0.4)) {
+                    position.scrollTo(id: newID, anchor: .top)
+                } completion: {
+                    if sentMessageID == newID { sentMessageID = nil }
+                }
             }
         }
     }

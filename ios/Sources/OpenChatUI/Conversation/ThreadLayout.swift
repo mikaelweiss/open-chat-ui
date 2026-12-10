@@ -139,6 +139,20 @@ public enum ThreadLayout {
         return rows
     }
 
+    /// The newest user message, which a sent turn scrolls to the top of the thread.
+    public static func latestUserMessageID(in rows: [ThreadRow]) -> String? {
+        for row in rows.reversed() {
+            if case .userMessage(let message) = row { return message.id }
+        }
+        return nil
+    }
+
+    /// Space below the latest turn so its user message can rest at the top of the viewport while the
+    /// reply fills in underneath. Zero once the turn is taller than the viewport.
+    public static func trailingSpace(viewportHeight: Double, latestTurnHeight: Double?) -> Double {
+        max(0, viewportHeight - (latestTurnHeight ?? 0))
+    }
+
     private static func markActionRows(_ rows: inout [ThreadRow], isGenerating: Bool) {
         var lastAssistantIndex: Int?
         func close(isFinalTurn: Bool) {

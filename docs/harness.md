@@ -19,6 +19,8 @@ Pass `--scenario <name>` when launching the Simulator app (`simctl launch ... --
 | `workspace-shell` | Sidebar drawer open showing Pinned projects/chats, Recents, Search bar, and New Chat button |
 | `live` | Live endpoint configurator for OpenRouter, Baseten, Fireworks, DeepInfra, OpenAI, or custom proxy + independent STT/TTS provider pickers |
 
+Add `--send "<text>"` (repeatable) to send messages after launch, one turn at a time. A scenario's first send gets its scripted reply; later sends get a long multi-paragraph reply that streams past the bottom of the screen.
+
 ## Switching Scenarios Without Relaunching
 
 Open the sidebar and tap Settings. The Settings sheet lists every scenario; tap one to rebuild the app in that state. The `Live endpoint and audio` row opens the same sheet as `--scenario live`.

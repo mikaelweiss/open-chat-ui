@@ -42,6 +42,14 @@ final class HarnessModel {
         activeSheet = scenario == .live ? .live : nil
     }
 
+    /// Each `--send "<text>"` sends a message after launch, one turn at a time, so recordings can
+    /// capture full turns without touch input.
+    static func messagesFromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> [String] {
+        arguments.indices.compactMap { index in
+            arguments[index] == "--send" && arguments.indices.contains(index + 1) ? arguments[index + 1] : nil
+        }
+    }
+
     static func appearanceFromLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> ColorScheme? {
         for (index, argument) in arguments.enumerated() {
             let value: String?
@@ -173,6 +181,16 @@ struct HarnessScenarioView: View {
                 initialDrawer: isInitialLaunch ? mock.openDrawer.map { ComposerDrawer($0) } : nil,
                 initialSelectedPhotoIDs: isInitialLaunch ? build.selectedPhotoIDs : []
             )
+            .task {
+                guard isInitialLaunch else { return }
+                for text in HarnessModel.messagesFromLaunchArguments() {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    while build.workspace.activeSession?.isGenerating == true {
+                        try? await Task.sleep(for: .milliseconds(200))
+                    }
+                    build.workspace.activeSession?.send(.sendMessage(text: text))
+                }
+            }
         }
     }
 }
