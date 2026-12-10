@@ -191,7 +191,8 @@ struct RenamePopover: View {
                     .font(theme.captionFont)
                     .foregroundStyle(theme.mutedTextColor)
             }
-            TextField("Name", text: $text)
+            TextField("Name", text: $text, prompt: Text("Name"))
+                .labelsHidden()
                 .font(theme.bodyFont)
                 .foregroundStyle(theme.primaryTextColor)
                 .focused($isFocused)

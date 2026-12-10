@@ -167,7 +167,7 @@ extension View {
         #if os(iOS)
         fullScreenCover(item: item, content: content)
         #else
-        sheet(item: item, content: content)
+        sheet(item: item) { content($0).openChatPageSheetSize() }
         #endif
     }
 
@@ -179,8 +179,13 @@ extension View {
         #if os(iOS)
         fullScreenCover(isPresented: isPresented, content: content)
         #else
-        sheet(isPresented: isPresented, content: content)
+        sheet(isPresented: isPresented) { content().openChatPageSheetSize() }
         #endif
+    }
+
+    /// A sheet sizes to its content, and pages such as the artifact viewer have no size of their own.
+    func openChatPageSheetSize() -> some View {
+        frame(minWidth: 640, idealWidth: 900, maxWidth: .infinity, minHeight: 480, idealHeight: 680, maxHeight: .infinity)
     }
 
     /// Keyboard and capitalization hints for single-line text inputs.

@@ -78,10 +78,21 @@ struct ProjectsHubView: View {
                         } label: {
                             Label("Filter", systemImage: "line.3.horizontal.decrease")
                         }
+                        .menuIndicator(.hidden)
                     }
+                    #if os(macOS)
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            isCreating = true
+                        } label: {
+                            Label("New project", systemImage: "plus")
+                        }
+                    }
+                    #endif
                 }
                 .safeAreaBar(edge: .bottom, spacing: 0) {
                     VStack(spacing: 0) {
+                        #if !os(macOS)
                         if !showsArchived {
                             SheetPrimaryButton(title: "New project", systemImage: "plus") {
                                 isCreating = true
@@ -89,6 +100,7 @@ struct ProjectsHubView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
                         }
+                        #endif
                         bottomBar
                     }
                 }

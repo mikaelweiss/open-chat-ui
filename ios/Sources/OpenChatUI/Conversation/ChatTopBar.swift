@@ -190,6 +190,7 @@ struct ChatToolbar: ToolbarContent {
         } label: {
             Label("More options", systemImage: "ellipsis")
         }
+        .menuIndicator(.hidden)
         .menuOrder(.fixed)
     }
 }

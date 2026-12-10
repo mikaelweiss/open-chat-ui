@@ -75,6 +75,19 @@ final class ChatScreenState {
     var drawer: ComposerDrawer?
     var draftAttachments: [ChatAttachment] = []
     var isComposerFocusRequested = false
+
+    @ObservationIgnored var sendConsent: ChatSendConsent?
+    /// What to send once the person accepts the consent alert, which shows while this is set.
+    var sendAwaitingConsent: (@MainActor () -> Void)?
+
+    /// Runs `send` now, or after the person accepts the app's consent alert.
+    func withSendConsent(_ send: @escaping @MainActor () -> Void) {
+        if let sendConsent, !sendConsent.isAccepted() {
+            sendAwaitingConsent = send
+        } else {
+            send()
+        }
+    }
     /// Mirrors the composer's keyboard focus so outer chrome can step aside.
     var isComposerFocused = false
     var isFileImporterPresented = false
@@ -163,7 +176,7 @@ final class ChatCapabilityContext: CapabilityViewContext {
             screen.show("Wait for the current reply to finish, then try again.")
             return
         }
-        session.send(.sendMessage(text: text))
+        screen.withSendConsent { session.send(.sendMessage(text: text)) }
     }
 
     func presentSheet(title: String, content: AnyView) {

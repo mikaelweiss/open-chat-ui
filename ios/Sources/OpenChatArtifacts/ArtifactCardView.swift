@@ -107,29 +107,16 @@ public struct ArtifactViewerSheet: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(role: .close) { dismiss() }
                     }
+                    #if os(macOS)
+                    // A Mac sheet shows one primary action, so the menu takes its own place.
+                    ToolbarItem(placement: .primaryAction) { shareButton }
+                    ToolbarItem(placement: .automatic) { moreMenu }
+                    #else
                     ToolbarItemGroup(placement: .primaryAction) {
-                        Button {
-                            isSharing = true
-                        } label: {
-                            Label("Share", systemImage: "square.and.arrow.up")
-                        }
-                        Menu {
-                            Button {
-                                isEditingDetails = true
-                            } label: {
-                                Label("Edit details", systemImage: "pencil")
-                            }
-                            if let text = copyableText {
-                                Button {
-                                    context.copyToClipboard(text)
-                                } label: {
-                                    Label("Copy", systemImage: "doc.on.doc")
-                                }
-                            }
-                        } label: {
-                            Label("More", systemImage: "ellipsis")
-                        }
+                        shareButton
+                        moreMenu
                     }
+                    #endif
                 }
                 .navigationDestination(isPresented: $isEditingDetails) {
                     ArtifactDetailsPage(title: title) { newTitle in
@@ -149,6 +136,33 @@ public struct ArtifactViewerSheet: View {
             }
             .environment(\.chatTheme, theme)
             .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var shareButton: some View {
+        Button {
+            isSharing = true
+        } label: {
+            Label("Share", systemImage: "square.and.arrow.up")
+        }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                isEditingDetails = true
+            } label: {
+                Label("Edit details", systemImage: "pencil")
+            }
+            if let text = copyableText {
+                Button {
+                    context.copyToClipboard(text)
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
+            }
+        } label: {
+            Label("More", systemImage: "ellipsis")
         }
     }
 
@@ -430,7 +444,8 @@ struct ArtifactDetailsPage: View {
     var body: some View {
         OpenChatSheet(title: "Edit details", isPushed: true) {
             OpenChatSheetSection("Title") {
-                TextField("Title", text: $draft)
+                TextField("Title", text: $draft, prompt: Text("Title"))
+                    .labelsHidden()
                     .font(theme.bodyFont)
                     .foregroundStyle(theme.primaryTextColor)
                     .padding(.vertical, 4)

@@ -71,6 +71,10 @@ private struct OpenChatEnvironmentModifier: ViewModifier {
             .environment(\.capabilityViewRegistry, registry)
             .tint(resolvedTheme.accentColor)
             .preferredColorScheme(explicitTheme?.colorScheme)
+            #if os(macOS)
+            // Inputs sit on the theme's own surfaces, without the system's bezel.
+            .textFieldStyle(.plain)
+            #endif
     }
 }
 

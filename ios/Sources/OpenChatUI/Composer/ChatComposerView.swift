@@ -26,9 +26,14 @@ struct ChatComposerView: View {
         !session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !screen.draftAttachments.isEmpty
     }
 
+    /// On the Mac the text field is always there to click into, so the composer never collapses.
     private var isExpanded: Bool {
-        isTextFocused || screen.isComposerFocusRequested || !session.draft.isEmpty || !screen.draftAttachments.isEmpty
+        #if os(macOS)
+        return true
+        #else
+        return isTextFocused || screen.isComposerFocusRequested || !session.draft.isEmpty || !screen.draftAttachments.isEmpty
             || screen.drawer != nil || !enabledSkills.isEmpty || isRecording || isTranscribing
+        #endif
     }
 
     /// Skills matching a "/query" being typed, shown above the composer.
@@ -189,6 +194,13 @@ struct ChatComposerView: View {
                     .focused($isTextFocused)
                     .padding(.horizontal, 6)
                     .padding(.top, 4)
+                    #if os(macOS)
+                    .textFieldStyle(.plain)
+                    .onSubmit {
+                        if hasContent && !session.isGenerating { send() }
+                    }
+                    .task { isTextFocused = true }
+                    #endif
                     .task(id: screen.isComposerFocusRequested) {
                         if screen.isComposerFocusRequested { isTextFocused = true }
                     }
@@ -375,6 +387,10 @@ struct ChatComposerView: View {
 
     private func send() {
         guard !session.isGenerating, hasContent else { return }
+        screen.withSendConsent { sendDraft() }
+    }
+
+    private func sendDraft() {
         let text = session.draft
         let attachments = screen.draftAttachments
         session.draft = ""
@@ -416,6 +432,10 @@ struct ChatComposerView: View {
     /// The app's own realtime voice screen when it has one, else the built-in turn-based voice mode.
     private func startVoiceMode() {
         isTextFocused = false
+        screen.withSendConsent { openVoiceMode() }
+    }
+
+    private func openVoiceMode() {
         if configuration.registry.liveVoice != nil {
             screen.activeSheet = .liveVoice
         } else if let voice {

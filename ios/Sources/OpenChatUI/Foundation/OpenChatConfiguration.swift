@@ -137,6 +137,8 @@ public struct OpenChatConfiguration {
     public var onOpenSettings: (@MainActor () -> Void)?
     /// Publishes chats and artifacts as links. `nil` shares the content through the system share sheet.
     public var sharing: (any OpenChatSharingProvider)?
+    /// Permission to ask for before the first message leaves the device. `nil` never asks.
+    public var sendConsent: ChatSendConsent?
     /// Registers a remote MCP server. `nil` disables "Add custom connector" with an explanation.
     public var onAddCustomConnector: (@MainActor (_ name: String, _ url: URL) async throws -> ConnectorDescriptor)?
 
@@ -162,6 +164,7 @@ public struct OpenChatConfiguration {
         cardStateStore: (any CardStateStoring)? = nil,
         onOpenSettings: (@MainActor () -> Void)? = nil,
         sharing: (any OpenChatSharingProvider)? = nil,
+        sendConsent: ChatSendConsent? = nil,
         onAddCustomConnector: (@MainActor (_ name: String, _ url: URL) async throws -> ConnectorDescriptor)? = nil
     ) {
         self.endpoint = endpoint
@@ -184,6 +187,7 @@ public struct OpenChatConfiguration {
         self.cardStateStore = cardStateStore ?? InMemoryCardStateStore()
         self.onOpenSettings = onOpenSettings
         self.sharing = sharing
+        self.sendConsent = sendConsent
         self.onAddCustomConnector = onAddCustomConnector
     }
 
@@ -284,6 +288,31 @@ public enum PermissionMode: String, Sendable, Hashable, CaseIterable, Identifiab
         case .auto: return "forward"
         case .ask: return "hand.raised"
         }
+    }
+}
+
+/// An alert shown the first time the person sends something to the model, for example to ask before
+/// messages go to a third-party AI service. Cancelling sends nothing and keeps the draft.
+public struct ChatSendConsent {
+    public var title: String
+    public var message: String
+    public var acceptTitle: String
+    /// Whether the person already accepted. The host stores the answer.
+    public var isAccepted: @MainActor () -> Bool
+    public var accept: @MainActor () -> Void
+
+    public init(
+        title: String,
+        message: String,
+        acceptTitle: String = "Accept",
+        isAccepted: @escaping @MainActor () -> Bool,
+        accept: @escaping @MainActor () -> Void
+    ) {
+        self.title = title
+        self.message = message
+        self.acceptTitle = acceptTitle
+        self.isAccepted = isAccepted
+        self.accept = accept
     }
 }
 

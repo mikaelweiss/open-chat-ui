@@ -128,7 +128,7 @@ struct WorkspaceSidebar: View {
                     .foregroundStyle(theme.secondaryTextColor)
                     .frame(width: 22)
                 Text(title)
-                    .font(theme.bodyFont)
+                    .font(rowFont)
                     .foregroundStyle(theme.primaryTextColor)
                 Spacer(minLength: 0)
             }
@@ -196,7 +196,7 @@ struct WorkspaceSidebar: View {
                     .foregroundStyle(theme.secondaryTextColor)
                     .frame(width: 22)
                 Text("New chat")
-                    .font(theme.bodyFont)
+                    .font(rowFont)
                     .foregroundStyle(theme.primaryTextColor)
                 Spacer(minLength: 0)
             }
@@ -210,8 +210,12 @@ struct WorkspaceSidebar: View {
     /// Touch rows are about 48pt tall, like the system's comfortable list rows. Mac rows are denser.
     #if os(macOS)
     private static let rowVerticalPadding: CGFloat = 6
+    private var rowFont: Font { theme.bodyFont(size: 13) }
+    private var headerFont: Font { theme.bodyFont(size: 11, weight: .semibold) }
     #else
     private static let rowVerticalPadding: CGFloat = 13
+    private var rowFont: Font { theme.bodyFont }
+    private var headerFont: Font { theme.bodyFont(size: 15, weight: .semibold) }
     #endif
 
     private var recentsSection: some View {
@@ -256,7 +260,7 @@ struct WorkspaceSidebar: View {
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(conversation.title)
-                    .font(theme.bodyFont)
+                    .font(rowFont)
                     .foregroundStyle(theme.primaryTextColor)
                     .lineLimit(1)
                 if let snippet = ChatWorkspace.searchSnippet(for: searchText, in: conversation) {
@@ -286,7 +290,7 @@ struct WorkspaceSidebar: View {
         } label: {
             HStack(spacing: 4) {
                 Text(title)
-                    .font(theme.bodyFont(size: 15, weight: .semibold))
+                    .font(headerFont)
                 Spacer()
                 if let isExpanded {
                     Image(systemName: "chevron.down")
@@ -317,7 +321,7 @@ struct WorkspaceSidebar: View {
                     .foregroundStyle(theme.secondaryTextColor)
                     .frame(width: 22)
                 Text(project.name)
-                    .font(theme.bodyFont)
+                    .font(rowFont)
                     .foregroundStyle(theme.primaryTextColor)
                     .lineLimit(1)
                 Spacer()
@@ -360,7 +364,7 @@ struct WorkspaceSidebar: View {
                         .accessibilityHidden(true)
                 }
                 Text(conversation.title)
-                    .font(theme.bodyFont.weight(conversation.isUnread ? .semibold : .regular))
+                    .font(rowFont.weight(conversation.isUnread ? .semibold : .regular))
                     .foregroundStyle(theme.primaryTextColor)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -431,7 +435,7 @@ struct WorkspaceSidebar: View {
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(theme.secondaryTextColor)
                     TextField("Search", text: $searchText)
-                        .font(theme.bodyFont)
+                        .font(rowFont)
                         .foregroundStyle(theme.primaryTextColor)
                         .autocorrectionDisabled()
                     if isSearching {

@@ -76,7 +76,7 @@ struct MessageThreadView: View {
                 if let error = session.lastError, error.kind != .cancelled {
                     ChatErrorRow(
                         error: error,
-                        onRetry: { session.send(.regenerate) },
+                        onRetry: { regenerate() },
                         onDismiss: { session.send(.dismissError) }
                     )
                 }
@@ -148,6 +148,10 @@ struct MessageThreadView: View {
         }
     }
 
+    private func regenerate() {
+        screen.withSendConsent { session.send(.regenerate) }
+    }
+
     @ViewBuilder
     private func rowView(_ row: ThreadRow, isLast: Bool) -> some View {
         switch row {
@@ -179,7 +183,7 @@ struct MessageThreadView: View {
             VStack(alignment: .leading, spacing: 12) {
                 MarkdownMessageView(text: message.text, highlight: screen.activeHighlight)
                 if message.status == .incomplete {
-                    StoppedReplyRow(onRetry: message.id == lastAssistantMessageID && !session.isGenerating ? { session.send(.regenerate) } : nil)
+                    StoppedReplyRow(onRetry: message.id == lastAssistantMessageID && !session.isGenerating ? { regenerate() } : nil)
                 }
                 if showsActions && !configuration.messageActions.isEmpty {
                     MessageActionBar(
@@ -189,7 +193,7 @@ struct MessageThreadView: View {
                         voice: registry.voice,
                         onCopy: { OpenChatPasteboard.copy(MarkdownPlainText.from(message.text)) },
                         onReadAloud: { readAloud(message) },
-                        onRegenerate: { session.send(.regenerate) },
+                        onRegenerate: { regenerate() },
                         onFeedback: { session.send(.setFeedback(messageID: message.id, $0)) }
                     )
                 }

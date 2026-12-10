@@ -284,7 +284,8 @@ struct SheetTextInput: View {
 
     var body: some View {
         OpenChatSheetSection(label, footer: footer) {
-            TextField(prompt, text: $text, axis: .vertical)
+            TextField(prompt, text: $text, prompt: Text(prompt), axis: .vertical)
+                .labelsHidden()
                 .lineLimit(lineLimit)
                 .font(theme.bodyFont)
                 .foregroundStyle(theme.primaryTextColor)

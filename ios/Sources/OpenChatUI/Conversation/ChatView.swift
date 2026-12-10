@@ -60,6 +60,7 @@ public struct ChatView: View {
         self.configuration = configuration
         self.shellChrome = shellChrome
         let screen = ChatScreenState(drawer: initialDrawer, draftAttachments: initialDraftAttachments, initialSelectedPhotoIDs: initialSelectedPhotoIDs)
+        screen.sendConsent = configuration.sendConsent
         _screen = State(initialValue: screen)
         _context = State(initialValue: ChatCapabilityContext(session: session, screen: screen, configuration: configuration))
     }
@@ -102,6 +103,25 @@ public struct ChatView: View {
             ChatToolbar(session: session, screen: screen, shell: shellChrome, theme: theme, brand: brand, canShareLinks: configuration.sharing != nil)
         }
         .openChatInlineNavigationTitle()
+        #if os(macOS)
+        .navigationTitle(session.conversation.isEmpty ? brand.appName : session.conversation.title)
+        #endif
+        .alert(
+            configuration.sendConsent?.title ?? "",
+            isPresented: Binding(get: { screen.sendAwaitingConsent != nil }, set: { if !$0 { screen.sendAwaitingConsent = nil } }),
+            presenting: screen.sendAwaitingConsent
+        ) { send in
+            Button("Cancel", role: .cancel) {}
+            Button(configuration.sendConsent?.acceptTitle ?? "Accept") {
+                configuration.sendConsent?.accept()
+                send()
+            }
+            #if os(macOS)
+            .keyboardShortcut(.defaultAction)
+            #endif
+        } message: { _ in
+            Text(configuration.sendConsent?.message ?? "")
+        }
         .tint(theme.primaryTextColor)
         .safeAreaBar(edge: .bottom, spacing: 0) {
             bottomStack
