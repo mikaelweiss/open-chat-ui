@@ -46,7 +46,8 @@ public struct MCPConnectorCapability: ChatCapability {
             ChatToolDefinition(
                 name: Self.namespacedName(serverID: serverID, toolName: tool.name),
                 description: tool.description ?? tool.displayTitle,
-                parameters: .raw(tool.inputSchema)
+                parameters: .raw(tool.inputSchema),
+                isReadOnly: tool.annotations?["readOnlyHint"]?.boolValue ?? false
             )
         }
     }

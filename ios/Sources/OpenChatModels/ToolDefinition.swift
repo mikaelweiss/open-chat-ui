@@ -63,13 +63,39 @@ public struct ChatToolDefinition: Sendable, Hashable, Codable, Identifiable {
     public var description: String
     public var parameters: JSONSchemaValue
     public var strict: Bool
+    /// The tool only reads data and changes nothing, which lets connectors set read access apart
+    /// from write access.
+    public var isReadOnly: Bool
 
     public var id: String { name }
 
-    public init(name: String, description: String, parameters: JSONSchemaValue = .object(properties: [:]), strict: Bool = false) {
+    public init(name: String, description: String, parameters: JSONSchemaValue = .object(properties: [:]), strict: Bool = false, isReadOnly: Bool = false) {
         self.name = name
         self.description = description
         self.parameters = parameters
         self.strict = strict
+        self.isReadOnly = isReadOnly
+    }
+
+    /// A copy marked as only reading data.
+    public func readOnly() -> ChatToolDefinition {
+        var copy = self
+        copy.isReadOnly = true
+        return copy
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name, description, parameters, strict, isReadOnly
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            name: try container.decode(String.self, forKey: .name),
+            description: try container.decode(String.self, forKey: .description),
+            parameters: try container.decodeIfPresent(JSONSchemaValue.self, forKey: .parameters) ?? .object(properties: [:]),
+            strict: try container.decodeIfPresent(Bool.self, forKey: .strict) ?? false,
+            isReadOnly: try container.decodeIfPresent(Bool.self, forKey: .isReadOnly) ?? false
+        )
     }
 }

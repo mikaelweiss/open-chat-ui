@@ -88,7 +88,7 @@ public struct RemindersCapability: ChatCapability {
                 name: Self.listTool,
                 description: "List incomplete reminders, optionally from one list.",
                 parameters: .object(properties: ["listName": .string(description: "Reminders list name.")])
-            ),
+            ).readOnly(),
             ChatToolDefinition(
                 name: Self.createTool,
                 description: "Add a reminder.",

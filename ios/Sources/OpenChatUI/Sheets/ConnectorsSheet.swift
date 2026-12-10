@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 
+/// Plain-language names for approval policies, as the Connectors pages show them.
 enum ConnectorPolicyText {
     static func label(for policy: ApprovalPolicy) -> String {
         switch policy {
@@ -10,27 +11,82 @@ enum ConnectorPolicyText {
         }
     }
 
-    static func shortLabel(for policy: ApprovalPolicy) -> String {
+    /// Tool-level wording: "Blocked", "Needs approval", "Always allow".
+    static func toolTitle(for policy: ApprovalPolicy) -> String {
         switch policy {
-        case .never: return "Never"
+        case .never: return "Blocked"
+        case .ask: return "Needs approval"
+        case .alwaysAllow: return "Always allow"
+        }
+    }
+
+    static func toolValue(for policy: ApprovalPolicy) -> String {
+        switch policy {
+        case .never: return "Blocked"
         case .ask: return "Ask"
         case .alwaysAllow: return "Always"
         }
     }
 
-    /// The person's choice, else the matching capability's default, else Ask.
+    static func toolSummary(for policy: ApprovalPolicy, assistantName: String) -> String {
+        switch policy {
+        case .never: return "\(assistantName) can't use this tool."
+        case .ask: return "\(assistantName) asks before each use."
+        case .alwaysAllow: return "\(assistantName) uses this tool without asking."
+        }
+    }
+
+    /// The person's choice for one kind of tool, else the matching capability's default, else Ask.
     @MainActor
-    static func currentPolicy(for connector: ConnectorDescriptor, configuration: OpenChatConfiguration) -> ApprovalPolicy {
-        if let chosen = configuration.preferences.policy(forConnector: connector.id) { return chosen }
-        return configuration.capabilities.first { $0.id == connector.id }?.defaultApprovalPolicy ?? .ask
+    static func currentPolicy(for connector: ConnectorDescriptor, readOnly: Bool, configuration: OpenChatConfiguration) -> ApprovalPolicy {
+        let access = configuration.preferences.access(forConnector: connector.id)
+        if let chosen = readOnly ? access?.read : access?.write { return chosen }
+        return capability(for: connector, configuration: configuration)?.defaultApprovalPolicy ?? .ask
+    }
+
+    @MainActor
+    static func capability(for connector: ConnectorDescriptor, configuration: OpenChatConfiguration) -> (any ChatCapability)? {
+        configuration.capabilities.first { $0.id == connector.id }
+    }
+
+    /// Whether the connector has tools that only read, and tools that change or send data.
+    @MainActor
+    static func toolKinds(for connector: ConnectorDescriptor, configuration: OpenChatConfiguration) -> (reads: Bool, writes: Bool) {
+        let tools = capability(for: connector, configuration: configuration)?.tools ?? []
+        guard !tools.isEmpty else { return (true, true) }
+        return (tools.contains(where: \.isReadOnly), tools.contains(where: { !$0.isReadOnly }))
+    }
+
+    /// "Read and write", "Read only", "Write only", or "Never" for the Connectors list.
+    @MainActor
+    static func accessSummary(for connector: ConnectorDescriptor, configuration: OpenChatConfiguration) -> String {
+        let kinds = toolKinds(for: connector, configuration: configuration)
+        let canRead = kinds.reads && currentPolicy(for: connector, readOnly: true, configuration: configuration) != .never
+        let canWrite = kinds.writes && currentPolicy(for: connector, readOnly: false, configuration: configuration) != .never
+        switch (canRead, canWrite) {
+        case (true, true): return "Read and write"
+        case (true, false): return kinds.writes ? "Read only" : "Read"
+        case (false, true): return kinds.reads ? "Write only" : "Write"
+        case (false, false): return "Never"
+        }
+    }
+
+    /// The shared policy of every tool on a remote server, or "Custom" when they differ.
+    static func allToolsValue(for connector: ConnectorDescriptor) -> String {
+        let policies = Set(connector.toolPolicies.map(\.policy))
+        guard policies.count == 1, let only = policies.first else { return "Custom" }
+        return toolValue(for: only)
     }
 }
 
-/// "Connectors" sheet: discovery, on-device connectors, remote MCP servers, and Add custom connector.
+/// "Connectors" sheet: discovery, on-device connectors with their access, and remote servers with
+/// their tool counts. The + in the bar adds a custom connector when the app supports it.
 struct ConnectorsSheet: View {
     let session: ChatSession
     let configuration: OpenChatConfiguration
 
+    @Environment(\.chatTheme) private var theme
+    @Environment(\.chatBrand) private var brand
     @State private var isAddingCustom = false
 
     private var preferences: ChatPreferences { configuration.preferences }
@@ -42,36 +98,36 @@ struct ConnectorsSheet: View {
     var body: some View {
         @Bindable var preferences = self.preferences
         OpenChatSheet(title: "Connectors") {
-                OpenChatSheetSection(footer: configuration.features.connectorDiscovery
-                    ? "Suggests connectors that could help with a request."
-                    : "Connector discovery isn't available in this app.") {
-                    OpenChatSheetRow(systemImage: "sparkle.magnifyingglass", title: "Connector discovery") {
-                        Toggle("Connector discovery", isOn: $preferences.isConnectorDiscoveryEnabled)
-                            .labelsHidden()
-                            .disabled(!configuration.features.connectorDiscovery)
-                    }
-                }
-
-                connectorSection("On this device", connectors: connectors(.appleFramework), emptyText: "No on-device connectors are set up in this app.")
-
-                if !connectors(.builtIn).isEmpty {
-                    connectorSection("Built in", connectors: connectors(.builtIn), emptyText: nil)
-                }
-
-                connectorSection("Remote servers", connectors: connectors(.remoteMCP), emptyText: "No remote servers added yet.")
-
-                OpenChatSheetSection(footer: configuration.onAddCustomConnector == nil ? "Custom connectors aren't available in this app." : nil) {
-                    Button {
-                        isAddingCustom = true
-                    } label: {
-                        OpenChatSheetRow(systemImage: "plus", title: "Add custom connector")
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(configuration.onAddCustomConnector == nil)
+            OpenChatSheetSection(footer: configuration.features.connectorDiscovery ? nil : "Connector discovery isn't available in this app.") {
+                OpenChatSheetRow(
+                    systemImage: "sparkle.magnifyingglass",
+                    title: "Connector discovery",
+                    subtitle: "\(brand.assistantName) suggests connectors that could help with a request."
+                ) {
+                    Toggle("Connector discovery", isOn: $preferences.isConnectorDiscoveryEnabled)
+                        .labelsHidden()
+                        .disabled(!configuration.features.connectorDiscovery)
                 }
                 .navigationDestination(for: String.self) { connectorID in
                     ConnectorDetailView(connectorID: connectorID, session: session, configuration: configuration)
                 }
+            }
+
+            connectorSection("On this device", connectors: connectors(.appleFramework), emptyText: "No on-device connectors are set up in this app.")
+
+            if !connectors(.builtIn).isEmpty {
+                connectorSection("Built in", connectors: connectors(.builtIn), emptyText: nil)
+            }
+
+            connectorSection(nil, connectors: connectors(.remoteMCP), emptyText: configuration.onAddCustomConnector == nil ? nil : "No remote servers yet. Add one with +.")
+        } trailing: {
+            if configuration.onAddCustomConnector != nil {
+                Button {
+                    isAddingCustom = true
+                } label: {
+                    Label("Add custom connector", systemImage: "plus")
+                }
+            }
         }
         .sheet(isPresented: $isAddingCustom) {
             AddCustomConnectorSheet(configuration: configuration)
@@ -81,7 +137,7 @@ struct ConnectorsSheet: View {
     }
 
     @ViewBuilder
-    private func connectorSection(_ title: String, connectors: [ConnectorDescriptor], emptyText: String?) -> some View {
+    private func connectorSection(_ title: String?, connectors: [ConnectorDescriptor], emptyText: String?) -> some View {
         if connectors.isEmpty {
             if let emptyText {
                 OpenChatSheetSection(title) {
@@ -92,32 +148,45 @@ struct ConnectorsSheet: View {
             OpenChatSheetSection(title) {
                 ForEach(connectors, id: \.id) { connector in
                     NavigationLink(value: connector.id) {
-                        OpenChatSheetRow(systemImage: connector.systemImage, title: connector.displayName, subtitle: subtitle(for: connector))
+                        OpenChatSheetRow(systemImage: connector.systemImage, title: connector.displayName) {
+                            trailingValue(for: connector)
+                        }
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
     }
 
-    private func subtitle(for connector: ConnectorDescriptor) -> String {
+    @ViewBuilder
+    private func trailingValue(for connector: ConnectorDescriptor) -> some View {
         switch connector.kind {
         case .remoteMCP:
-            let count = connector.toolPolicies.count
-            return count == 1 ? "1 tool" : "\(count) tools"
+            Text("\(connector.toolPolicies.count)")
+                .font(theme.captionFont.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(theme.accentColor)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(theme.accentColor.opacity(0.16), in: Capsule())
+                .accessibilityLabel(connector.toolPolicies.count == 1 ? "1 tool" : "\(connector.toolPolicies.count) tools")
         case .builtIn, .appleFramework:
-            return ConnectorPolicyText.label(for: ConnectorPolicyText.currentPolicy(for: connector, configuration: configuration))
+            Text(ConnectorPolicyText.accessSummary(for: connector, configuration: configuration))
+                .font(theme.bodyFont)
+                .foregroundStyle(theme.mutedTextColor)
         }
     }
 }
 
-/// Permission for one connector: `Never / Ask each time / Always`, or per-tool for remote servers.
+/// One connector. On-device and built-in connectors get read and write access choices; remote
+/// servers get their address, an All tools choice, and a page per tool.
 struct ConnectorDetailView: View {
     let connectorID: String
     let session: ChatSession
     let configuration: OpenChatConfiguration
 
     @Environment(\.chatTheme) private var theme
+    @Environment(\.chatBrand) private var brand
+    @State private var didCopyURL = false
 
     private var connector: ConnectorDescriptor? {
         configuration.preferences.connectors.first { $0.id == connectorID }
@@ -126,51 +195,11 @@ struct ConnectorDetailView: View {
     var body: some View {
         OpenChatSheet(title: connector?.displayName ?? "Connector", isPushed: true) {
             if let connector {
-                Text(connector.summary)
-                    .font(theme.captionFont)
-                    .foregroundStyle(theme.secondaryTextColor)
-                    .padding(.horizontal, 4)
-
                 switch connector.kind {
                 case .builtIn, .appleFramework:
-                    let current = ConnectorPolicyText.currentPolicy(for: connector, configuration: configuration)
-                    OpenChatSheetSection("Permission") {
-                        ForEach([ApprovalPolicy.never, .ask, .alwaysAllow], id: \.self) { policy in
-                            Button {
-                                configuration.preferences.connectorPolicies[connector.id] = policy
-                                applyPolicies()
-                            } label: {
-                                OpenChatSheetRow(title: ConnectorPolicyText.label(for: policy)) {
-                                    SelectionCheckmark(isSelected: policy == current)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+                    deviceAccess(connector)
                 case .remoteMCP:
-                    if connector.toolPolicies.isEmpty {
-                        OpenChatSheetSection("Tools") {
-                            OpenChatSheetRow(title: "This server hasn't listed any tools.")
-                        }
-                    } else {
-                        OpenChatSheetSection("Tools") {
-                            ForEach(connector.toolPolicies, id: \.id) { tool in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(tool.displayName)
-                                        .font(theme.bodyFont)
-                                        .foregroundStyle(theme.primaryTextColor)
-                                    Picker(tool.displayName, selection: toolBinding(connector: connector, tool: tool)) {
-                                        Text("Always").tag(ApprovalPolicy.alwaysAllow)
-                                        Text("Ask").tag(ApprovalPolicy.ask)
-                                        Text("Never").tag(ApprovalPolicy.never)
-                                    }
-                                    .pickerStyle(.segmented)
-                                    .labelsHidden()
-                                }
-                                .padding(.vertical, 4)
-                            }
-                        }
-                    }
+                    remoteServer(connector)
                 }
             } else {
                 OpenChatSheetSection {
@@ -180,18 +209,134 @@ struct ConnectorDetailView: View {
         }
     }
 
-    private func toolBinding(connector: ConnectorDescriptor, tool: ConnectorToolPolicy) -> Binding<ApprovalPolicy> {
-        Binding(
-            get: { configuration.preferences.connectors.first { $0.id == connector.id }?.policy(forTool: tool.toolName) ?? tool.policy },
-            set: { policy in
-                configuration.preferences.setToolPolicy(policy, connectorID: connector.id, toolName: tool.toolName)
-                applyPolicies()
+    @ViewBuilder
+    private func deviceAccess(_ connector: ConnectorDescriptor) -> some View {
+        let kinds = ConnectorPolicyText.toolKinds(for: connector, configuration: configuration)
+        if kinds.reads {
+            accessSection(connector, readOnly: true, title: "Allow read access", footer: kinds.writes ? nil : connector.summary)
+        }
+        if kinds.writes {
+            accessSection(connector, readOnly: false, title: "Allow write access", footer: connector.summary)
+        }
+    }
+
+    private func accessSection(_ connector: ConnectorDescriptor, readOnly: Bool, title: String, footer: String?) -> some View {
+        let current = ConnectorPolicyText.currentPolicy(for: connector, readOnly: readOnly, configuration: configuration)
+        return OpenChatSheetSection(title, footer: footer) {
+            ForEach([ApprovalPolicy.never, .ask, .alwaysAllow], id: \.self) { policy in
+                Button {
+                    var access = configuration.preferences.access(forConnector: connector.id) ?? ConnectorAccess()
+                    if readOnly { access.read = policy } else { access.write = policy }
+                    configuration.preferences.connectorAccess[connector.id] = access
+                    applyPolicies()
+                } label: {
+                    OpenChatSheetRow(title: ConnectorPolicyText.label(for: policy)) {
+                        SelectionCheckmark(isSelected: policy == current)
+                    }
+                }
+                .buttonStyle(.plain)
             }
-        )
+        }
+    }
+
+    @ViewBuilder
+    private func remoteServer(_ connector: ConnectorDescriptor) -> some View {
+        if let url = connector.serverURL {
+            OpenChatSheetSection(footer: connector.summary.isEmpty ? nil : connector.summary) {
+                OpenChatSheetRow(title: "Connector URL", subtitle: url.absoluteString) {
+                    Button {
+                        OpenChatPasteboard.copy(url.absoluteString)
+                        didCopyURL = true
+                    } label: {
+                        Image(systemName: didCopyURL ? "checkmark" : "doc.on.doc")
+                            .foregroundStyle(theme.mutedTextColor)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(didCopyURL ? "Copied" : "Copy address")
+                }
+            }
+        }
+        if connector.toolPolicies.isEmpty {
+            OpenChatSheetSection {
+                OpenChatSheetRow(title: "This server hasn't listed any tools.")
+            }
+        } else {
+            OpenChatSheetSection {
+                NavigationLink {
+                    ToolPolicyPage(title: "All tools", current: Set(connector.toolPolicies.map(\.policy)).count == 1 ? connector.toolPolicies.first?.policy : nil) { policy in
+                        for tool in connector.toolPolicies {
+                            configuration.preferences.setToolPolicy(policy, connectorID: connector.id, toolName: tool.toolName)
+                        }
+                        applyPolicies()
+                    }
+                } label: {
+                    OpenChatSheetRow(title: "All tools") {
+                        value(ConnectorPolicyText.allToolsValue(for: connector))
+                    }
+                }
+            }
+            OpenChatSheetSection("Tools") {
+                ForEach(connector.toolPolicies, id: \.id) { tool in
+                    NavigationLink {
+                        ToolPolicyPage(title: tool.displayName, current: currentToolPolicy(connector: connector, tool: tool)) { policy in
+                            configuration.preferences.setToolPolicy(policy, connectorID: connector.id, toolName: tool.toolName)
+                            applyPolicies()
+                        }
+                    } label: {
+                        OpenChatSheetRow(systemImage: connector.systemImage, title: tool.displayName) {
+                            value(ConnectorPolicyText.toolValue(for: currentToolPolicy(connector: connector, tool: tool)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func currentToolPolicy(connector: ConnectorDescriptor, tool: ConnectorToolPolicy) -> ApprovalPolicy {
+        configuration.preferences.connectors.first { $0.id == connector.id }?.policy(forTool: tool.toolName) ?? tool.policy
+    }
+
+    private func value(_ text: String) -> some View {
+        Text(text)
+            .font(theme.bodyFont)
+            .foregroundStyle(theme.mutedTextColor)
     }
 
     private func applyPolicies() {
         session.capabilities = configuration.makeCapabilityRegistry()
+    }
+}
+
+/// Blocked, Needs approval, or Always allow for one tool or all of a server's tools. Picking one goes back.
+private struct ToolPolicyPage: View {
+    let title: String
+    /// `nil` when the tools it covers don't share one policy.
+    let current: ApprovalPolicy?
+    let onSelect: (ApprovalPolicy) -> Void
+
+    @Environment(\.chatBrand) private var brand
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        OpenChatSheet(title: title, isPushed: true) {
+            OpenChatSheetSection {
+                ForEach([ApprovalPolicy.never, .ask, .alwaysAllow], id: \.self) { policy in
+                    Button {
+                        onSelect(policy)
+                        dismiss()
+                    } label: {
+                        OpenChatSheetRow(
+                            title: ConnectorPolicyText.toolTitle(for: policy),
+                            subtitle: ConnectorPolicyText.toolSummary(for: policy, assistantName: brand.assistantName)
+                        ) {
+                            SelectionCheckmark(isSelected: policy == current)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }
 

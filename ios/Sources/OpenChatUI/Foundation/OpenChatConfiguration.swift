@@ -283,6 +283,23 @@ public enum PermissionMode: String, Sendable, Hashable, CaseIterable, Identifiab
     }
 }
 
+/// What an on-device or built-in connector may do: read data, and change or send it. `nil` keeps the
+/// capability's default for that kind of tool.
+public struct ConnectorAccess: Sendable, Hashable {
+    public var read: ApprovalPolicy?
+    public var write: ApprovalPolicy?
+
+    public init(read: ApprovalPolicy? = nil, write: ApprovalPolicy? = nil) {
+        self.read = read
+        self.write = write
+    }
+
+    /// The same policy for every tool.
+    public init(all policy: ApprovalPolicy) {
+        self.init(read: policy, write: policy)
+    }
+}
+
 /// Choices the person makes in the More and Connectors sheets. Shared by every session in a workspace.
 @MainActor
 @Observable
@@ -292,15 +309,16 @@ public final class ChatPreferences {
     public var isConnectorDiscoveryEnabled = false
     public var permissionMode: PermissionMode = .auto
     public var connectors: [ConnectorDescriptor]
-    /// Policy for built-in and on-device connectors, keyed by connector ID. Missing means the default.
-    public var connectorPolicies: [String: ApprovalPolicy] = [:]
+    /// Read and write access for built-in and on-device connectors, keyed by connector ID. Missing
+    /// means the capability's default.
+    public var connectorAccess: [String: ConnectorAccess] = [:]
 
     public init(connectors: [ConnectorDescriptor] = []) {
         self.connectors = connectors
     }
 
-    public func policy(forConnector id: String) -> ApprovalPolicy? {
-        connectorPolicies[id]
+    public func access(forConnector id: String) -> ConnectorAccess? {
+        connectorAccess[id]
     }
 
     public func setToolPolicy(_ policy: ApprovalPolicy, connectorID: String, toolName: String) {
@@ -314,7 +332,7 @@ public final class ChatPreferences {
             to: &registry,
             capabilities: capabilities,
             connectors: connectors,
-            connectorPolicies: connectorPolicies,
+            connectorAccess: connectorAccess,
             permissionMode: permissionMode
         )
     }
@@ -324,16 +342,18 @@ public final class ChatPreferences {
         to registry: inout CapabilityRegistry,
         capabilities: [any ChatCapability],
         connectors: [ConnectorDescriptor],
-        connectorPolicies: [String: ApprovalPolicy],
+        connectorAccess: [String: ConnectorAccess],
         permissionMode: PermissionMode
     ) {
         for connector in connectors {
             switch connector.kind {
             case .builtIn, .appleFramework:
-                guard let policy = connectorPolicies[connector.id],
+                guard let access = connectorAccess[connector.id],
                       let capability = capabilities.first(where: { $0.id == connector.id }) else { continue }
                 for tool in capability.tools {
-                    registry.setPolicy(policy, forTool: tool.name)
+                    if let policy = tool.isReadOnly ? access.read : access.write {
+                        registry.setPolicy(policy, forTool: tool.name)
+                    }
                 }
             case .remoteMCP:
                 for toolPolicy in connector.toolPolicies {

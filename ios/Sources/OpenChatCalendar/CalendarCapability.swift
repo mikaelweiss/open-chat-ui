@@ -107,7 +107,7 @@ public struct CalendarCapability: ChatCapability {
                     "start": .string(description: isoHint),
                     "end": .string(description: isoHint)
                 ])
-            ),
+            ).readOnly(),
             ChatToolDefinition(
                 name: Self.createTool,
                 description: "Add an event to the calendar.",

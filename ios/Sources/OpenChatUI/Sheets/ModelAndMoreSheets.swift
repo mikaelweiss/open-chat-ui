@@ -234,7 +234,7 @@ struct DevicesView: View {
                         OpenChatSheetRow(
                             systemImage: connector.systemImage,
                             title: connector.displayName,
-                            subtitle: ConnectorPolicyText.label(for: ConnectorPolicyText.currentPolicy(for: connector, configuration: configuration))
+                            subtitle: ConnectorPolicyText.accessSummary(for: connector, configuration: configuration)
                         )
                     }
                 }

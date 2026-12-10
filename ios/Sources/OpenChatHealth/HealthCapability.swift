@@ -91,7 +91,7 @@ public struct HealthCapability: ChatCapability {
                     ],
                     required: ["metric"]
                 )
-            )
+            ).readOnly()
         ]
     }
 

@@ -80,7 +80,7 @@ public struct LocationCapability: ChatCapability {
                 parameters: .object(properties: [
                     "precision": .string(description: "How exact the location should be.", enumValues: ["approximate", "precise"])
                 ])
-            ),
+            ).readOnly(),
             ChatToolDefinition(
                 name: Self.shareTool,
                 description: "Get the current location as an Apple Maps link to put in a message for someone. This doesn't send anything by itself.",

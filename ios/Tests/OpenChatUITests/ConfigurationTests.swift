@@ -106,9 +106,10 @@ private struct PolicyCapability: ChatCapability {
     var systemImage = "hammer"
     var toolNames: [String]
     var defaultApprovalPolicy: ApprovalPolicy
+    var readOnlyNames: Set<String> = []
 
     var tools: [ChatToolDefinition] {
-        toolNames.map { ChatToolDefinition(name: $0, description: $0) }
+        toolNames.map { ChatToolDefinition(name: $0, description: $0, isReadOnly: readOnlyNames.contains($0)) }
     }
 
     func execute(toolName: String, argumentsJSON: String, context: CapabilityContext) async throws -> CapabilityResult {
@@ -119,18 +120,18 @@ private struct PolicyCapability: ChatCapability {
 @Suite("Connector and permission policies")
 struct PolicyTests {
     private let capabilities: [any ChatCapability] = [
-        PolicyCapability(id: "connectors.reminders", toolNames: ["create_reminder", "list_reminders"], defaultApprovalPolicy: .ask),
+        PolicyCapability(id: "connectors.reminders", toolNames: ["create_reminder", "list_reminders"], defaultApprovalPolicy: .ask, readOnlyNames: ["list_reminders"]),
         PolicyCapability(id: "cards.weather", toolNames: ["get_weather"], defaultApprovalPolicy: .alwaysAllow),
         PolicyCapability(id: "connectors.health", toolNames: ["read_steps"], defaultApprovalPolicy: .ask)
     ]
 
     private func registry(
         connectors: [ConnectorDescriptor] = [],
-        policies: [String: ApprovalPolicy] = [:],
+        access: [String: ConnectorAccess] = [:],
         mode: PermissionMode = .auto
     ) -> CapabilityRegistry {
         var registry = CapabilityRegistry(capabilities)
-        ChatPreferences.applyPolicies(to: &registry, capabilities: capabilities, connectors: connectors, connectorPolicies: policies, permissionMode: mode)
+        ChatPreferences.applyPolicies(to: &registry, capabilities: capabilities, connectors: connectors, connectorAccess: access, permissionMode: mode)
         return registry
     }
 
@@ -144,10 +145,22 @@ struct PolicyTests {
     @Test("A device connector's policy applies to every tool of the matching capability")
     func devicePolicy() {
         let reminders = ConnectorDescriptor(id: "connectors.reminders", displayName: "Reminders", summary: "", systemImage: "checklist", kind: .appleFramework)
-        let result = registry(connectors: [reminders], policies: ["connectors.reminders": .alwaysAllow])
+        let result = registry(connectors: [reminders], access: ["connectors.reminders": ConnectorAccess(all: .alwaysAllow)])
         #expect(result.policy(forTool: "create_reminder") == .alwaysAllow)
         #expect(result.policy(forTool: "list_reminders") == .alwaysAllow)
         #expect(result.policy(forTool: "read_steps") == .ask)
+    }
+
+    @Test("Read access applies to read-only tools and write access to the rest")
+    func readAndWriteAccess() {
+        let reminders = ConnectorDescriptor(id: "connectors.reminders", displayName: "Reminders", summary: "", systemImage: "checklist", kind: .appleFramework)
+        let result = registry(connectors: [reminders], access: ["connectors.reminders": ConnectorAccess(read: .alwaysAllow, write: .never)])
+        #expect(result.policy(forTool: "list_reminders") == .alwaysAllow)
+        #expect(result.policy(forTool: "create_reminder") == .never)
+
+        let readOnly = registry(connectors: [reminders], access: ["connectors.reminders": ConnectorAccess(read: .never)])
+        #expect(readOnly.policy(forTool: "list_reminders") == .never)
+        #expect(readOnly.policy(forTool: "create_reminder") == .ask)
     }
 
     @Test("Remote server tool policies apply per tool")
@@ -166,7 +179,7 @@ struct PolicyTests {
     @Test("Ask tightens Always-allow tools to Ask and never loosens Never")
     func askMode() {
         let health = ConnectorDescriptor(id: "connectors.health", displayName: "Health", summary: "", systemImage: "heart", kind: .appleFramework)
-        let result = registry(connectors: [health], policies: ["connectors.health": .never], mode: .ask)
+        let result = registry(connectors: [health], access: ["connectors.health": ConnectorAccess(all: .never)], mode: .ask)
         #expect(result.policy(forTool: "get_weather") == .ask)
         #expect(result.policy(forTool: "create_reminder") == .ask)
         #expect(result.policy(forTool: "read_steps") == .never)
