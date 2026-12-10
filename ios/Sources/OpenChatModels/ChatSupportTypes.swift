@@ -164,6 +164,14 @@ public struct ModelDescriptor: Sendable, Hashable, Codable, Identifiable {
         self.effortWarnings = effortWarnings
     }
 
+    /// The effort a new chat starts at: the model's default, else Medium, else its lowest level.
+    /// `nil` for models that don't reason.
+    public var startingEffort: ReasoningEffort? {
+        guard supportsReasoning else { return nil }
+        if let defaultReasoningEffort { return defaultReasoningEffort }
+        return reasoningEfforts.contains(.medium) ? .medium : reasoningEfforts.first
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, displayName, summary, supportsReasoning, supportsTools, supportsImages, supportsFiles
         case contextWindow, defaultReasoningEffort, isFeatured, notice, reasoningEfforts, effortWarnings

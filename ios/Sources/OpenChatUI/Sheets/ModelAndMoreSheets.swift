@@ -29,7 +29,7 @@ struct ModelSelectorSheet: View {
                                 Text(effort.displayName)
                                     .font(theme.bodyFont)
                                     .foregroundStyle(theme.primaryTextColor)
-                                if effort == model.defaultReasoningEffort {
+                                if effort == model.startingEffort {
                                     Text("Recommended")
                                         .font(theme.captionFont.weight(.medium))
                                         .foregroundStyle(theme.secondaryTextColor)
@@ -84,7 +84,7 @@ enum ModelPicker {
             return
         }
         if let current = session.configuration.reasoningEffort, model.reasoningEfforts.contains(current) { return }
-        session.send(.setReasoningEffort(model.defaultReasoningEffort ?? model.reasoningEfforts.first))
+        session.send(.setReasoningEffort(model.startingEffort))
     }
 
     /// The session's effort if this model accepts it, else the model's default.
@@ -93,7 +93,7 @@ enum ModelPicker {
         if let effort = session.configuration.reasoningEffort, model.reasoningEfforts.contains(effort) {
             return effort
         }
-        return model.defaultReasoningEffort ?? model.reasoningEfforts.first ?? .medium
+        return model.startingEffort ?? .medium
     }
 }
 

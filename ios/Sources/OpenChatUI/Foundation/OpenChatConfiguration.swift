@@ -229,7 +229,7 @@ public struct OpenChatConfiguration {
     @MainActor
     public func makeSession(conversation: ChatConversation = ChatConversation()) -> ChatSession {
         let modelID = conversation.modelID ?? defaultModelID
-        let effort = conversation.reasoningEffort ?? model(withID: modelID)?.defaultReasoningEffort
+        let effort = conversation.reasoningEffort ?? model(withID: modelID)?.startingEffort
         let sessionConfiguration = ChatSessionConfiguration(
             model: modelID,
             baseInstructions: baseInstructions,
