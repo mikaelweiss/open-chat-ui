@@ -44,16 +44,25 @@ struct ChatComposerView: View {
                     .padding(.horizontal, 16)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            Group {
-                if isExpanded || !showsSecondaryRow {
-                    expandedCard
-                } else {
-                    idlePill
+            if let controller = screen.voiceMode {
+                VoiceModeBar(controller: controller, onEnd: endVoiceMode) {
+                    plusMenu
+                } modelPill: {
+                    modelPill
                 }
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else {
+                Group {
+                    if isExpanded || !showsSecondaryRow {
+                        expandedCard
+                    } else {
+                        idlePill
+                    }
+                }
+                .glassEffect(.regular.tint(theme.canvasColor.opacity(0.75)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.bottom, screen.drawer == nil ? 8 : 0)
             }
-            .glassEffect(.regular.tint(theme.canvasColor.opacity(0.75)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .padding(.horizontal, 16)
-            .padding(.bottom, screen.drawer == nil ? 8 : 0)
 
             if let drawer = screen.drawer {
                 drawerView(drawer)
@@ -61,6 +70,7 @@ struct ChatComposerView: View {
             }
         }
         .animation(.snappy(duration: 0.28), value: isExpanded)
+        .animation(.snappy(duration: 0.3), value: screen.voiceMode == nil)
         .animation(.snappy(duration: 0.22), value: slashSuggestions.map(\.id))
         .animation(.snappy(duration: 0.28), value: screen.drawer)
         .onChange(of: isTextFocused) { _, focused in
@@ -370,6 +380,7 @@ struct ChatComposerView: View {
         session.draft = ""
         screen.draftAttachments = []
         screen.drawer = nil
+        screen.endedVoiceChat = nil
         isTextFocused = false
         screen.isComposerFocusRequested = false
         session.send(.sendMessage(text: text, attachments: attachments))
@@ -402,13 +413,30 @@ struct ChatComposerView: View {
         }
     }
 
+    /// The app's own realtime voice screen when it has one, else the built-in turn-based voice mode.
     private func startVoiceMode() {
-        guard configuration.registry.liveVoice != nil else {
-            screen.show("Voice mode isn't set up in this app.")
-            return
-        }
         isTextFocused = false
-        screen.activeSheet = .liveVoice
+        if configuration.registry.liveVoice != nil {
+            screen.activeSheet = .liveVoice
+        } else if let voice {
+            screen.endedVoiceChat = nil
+            let controller = VoiceModeController(voice: voice, session: session) { [screen] message in
+                screen.voiceMode?.end()
+                screen.voiceMode = nil
+                screen.show(message)
+            }
+            screen.voiceMode = controller
+            controller.start()
+        } else {
+            screen.show("Voice mode isn't set up in this app.")
+        }
+    }
+
+    private func endVoiceMode() {
+        guard let controller = screen.voiceMode else { return }
+        let duration = controller.end()
+        screen.voiceMode = nil
+        screen.endedVoiceChat = EndedVoiceChat(duration: duration)
     }
 }
 

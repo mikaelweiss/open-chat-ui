@@ -61,6 +61,10 @@ public enum ComposerDrawer: String, Sendable, Hashable {
     }
 }
 
+struct EndedVoiceChat: Equatable {
+    let duration: TimeInterval
+}
+
 /// Presentation-only state for one `ChatView`: open sheets, drawers, draft attachments, find, and scroll targets.
 /// Conversation state and every action that changes it stay in `ChatSession`.
 @MainActor
@@ -87,6 +91,10 @@ final class ChatScreenState {
     var isRenaming = false
     var renameText = ""
     var isConfirmingDelete = false
+    /// The running voice mode, which replaces the composer.
+    var voiceMode: VoiceModeController?
+    /// The voice chat that just ended, shown as a pill above the composer until the next message.
+    var endedVoiceChat: EndedVoiceChat?
     /// Set by the session menu; `ChatView` performs the removal and confirms it.
     var removeFromProjectRequested = false
 

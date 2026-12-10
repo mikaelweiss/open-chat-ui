@@ -69,7 +69,7 @@ public struct ChatView: View {
     }
 
     private var showsShellBottomBar: Bool {
-        guard shellChrome?.bottomBar != nil else { return false }
+        guard shellChrome?.bottomBar != nil, screen.voiceMode == nil else { return false }
         return session.draft.isEmpty && screen.draftAttachments.isEmpty && screen.drawer == nil && !screen.isComposerFocused && !screen.isFindActive
     }
 
@@ -83,6 +83,17 @@ public struct ChatView: View {
                 MessageThreadView(session: session, screen: screen, configuration: configuration, context: context)
                     .overlay(alignment: .bottom) { scrollToBottomButton }
                 topFade
+            }
+            if screen.voiceMode?.isMicMuted == true {
+                Text("Microphone off")
+                    .font(theme.captionFont.weight(.medium))
+                    .foregroundStyle(theme.destructiveColor)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .glassEffect(.regular, in: .capsule)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 6)
+                    .transition(.opacity)
             }
         }
         // Read here, where the bars still count: inside the fade, ignoring the safe area zeroes it.
@@ -182,6 +193,16 @@ public struct ChatView: View {
             guard shellChrome == nil else { return }
             await session.perform(.resumeIfNeeded)
         }
+        .onDisappear {
+            screen.voiceMode?.end()
+            screen.voiceMode = nil
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // The microphone stops when the app leaves the screen, so voice mode ends with it.
+            guard phase == .background, let controller = screen.voiceMode else { return }
+            screen.endedVoiceChat = EndedVoiceChat(duration: controller.end())
+            screen.voiceMode = nil
+        }
         .onChange(of: scenePhase) { _, phase in
             guard shellChrome == nil else { return }
             switch phase {
@@ -250,6 +271,13 @@ public struct ChatView: View {
 
     private var bottomStack: some View {
         VStack(spacing: 10) {
+            if let ended = screen.endedVoiceChat, screen.voiceMode == nil {
+                let reply = session.conversation.messages.last { $0.role == .assistant }
+                VoiceChatEndedPill(duration: ended.duration, feedback: reply?.feedback) { feedback in
+                    if let reply { session.send(.setFeedback(messageID: reply.id, feedback)) }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
             if let notice = screen.notice {
                 NoticeBanner(message: notice) { screen.notice = nil }
                     .padding(.horizontal, 24)
@@ -283,6 +311,7 @@ public struct ChatView: View {
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: screen.notice)
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: session.pendingApprovals.first?.callID)
+        .animation(.snappy, value: screen.endedVoiceChat)
     }
 
     private func approvalSystemImage(for call: ToolCallItem) -> String {
