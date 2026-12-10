@@ -33,7 +33,8 @@ struct MessageThreadView: View {
         let viewRegistry = registry
         return ThreadLayout.rows(
             items: session.conversation.items,
-            isGenerating: session.isGenerating,
+            // A turn waiting on approval isn't finished, so its reply has no action bar yet.
+            isGenerating: session.isGenerating || !session.pendingApprovals.isEmpty,
             rendersToolResult: { viewRegistry.hasToolResultRenderer(for: $0) }
         )
     }
@@ -156,11 +157,6 @@ struct MessageThreadView: View {
                 screen.activeSheet = .activitySummary(rowID: id)
             }
 
-        case .approval(let call):
-            ToolApprovalCardView(call: call, systemImage: systemImage(for: call)) { decision in
-                session.send(.resolveApproval(callID: call.callID, decision: decision))
-            }
-
         case .declined(let call):
             DeclinedToolRow(call: call)
 
@@ -213,9 +209,6 @@ struct MessageThreadView: View {
         }
     }
 
-    private func systemImage(for call: ToolCallItem) -> String {
-        configuration.capabilities.first { $0.id == call.capabilityID }?.systemImage ?? "wrench.and.screwdriver"
-    }
 
     private func readAloud(_ message: MessageItem) {
         guard let voice = registry.voice else {

@@ -36,7 +36,6 @@ public enum ThreadRow: Sendable, Hashable, Identifiable {
     case userMessage(MessageItem)
     /// Reasoning and tool calls between two visible outputs, shown as one line.
     case activity(id: String, entries: [ActivityEntry])
-    case approval(ToolCallItem)
     case declined(ToolCallItem)
     case toolResult(ToolResultItem, capabilityID: String)
     case artifact(ArtifactItem)
@@ -48,7 +47,6 @@ public enum ThreadRow: Sendable, Hashable, Identifiable {
         switch self {
         case .userMessage(let message): return message.id
         case .activity(let id, _): return id
-        case .approval(let call): return "approval-" + call.id
         case .declined(let call): return "declined-" + call.id
         case .toolResult(let result, _): return result.id
         case .artifact(let artifact): return artifact.id
@@ -62,7 +60,7 @@ public enum ThreadRow: Sendable, Hashable, Identifiable {
         switch self {
         case .userMessage(let message), .assistantMessage(let message, _, _): return message.id
         case .activity(_, let entries): return entries.first?.id
-        case .approval(let call), .declined(let call): return call.id
+        case .declined(let call): return call.id
         case .toolResult(let result, _): return result.id
         case .artifact(let artifact): return artifact.id
         case .pendingReply: return nil
@@ -74,7 +72,7 @@ public enum ThreadLayout {
     /// Groups conversation items into thread rows.
     ///
     /// - Consecutive reasoning and tool calls that ran (or are running) collapse into one activity row.
-    /// - Pending calls become approval cards; declined or blocked calls become "Didn't run" rows.
+    /// - Pending calls wait as running steps; declined or blocked calls become "Didn't run" rows.
     /// - Tool results render on their own only when `rendersToolResult` returns `true` for the
     ///   owning capability; otherwise they live inside the step group.
     /// - Empty completed reasoning is hidden; empty in-progress reasoning shows as "Thinking...".
@@ -126,8 +124,8 @@ public enum ThreadLayout {
             case .toolCall(let call):
                 switch call.approval {
                 case .pending:
-                    flushSteps()
-                    rows.append(.approval(call))
+                    // Waits as a running step; the approval card itself replaces the composer.
+                    pendingEntries.append(.tool(ToolStep(call: call, result: nil)))
                 case .declined, .blocked:
                     flushSteps()
                     rows.append(.declined(call))
@@ -195,7 +193,7 @@ public enum ThreadLayout {
     private static func needsPendingIndicator(after row: ThreadRow?) -> Bool {
         switch row {
         case .assistantMessage(let message, _, _): return message.status != .inProgress
-        case .activity, .approval, .pendingReply: return false
+        case .activity, .pendingReply: return false
         default: return true
         }
     }

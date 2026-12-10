@@ -144,19 +144,23 @@ struct ActivityIndicator: View {
     }
 }
 
-/// Inline approval card: "<Brand> wants to <action>", target pill, details, and three decisions.
+/// Approval card that stands in for the composer: "<Brand> wants to <action>", target pill, details,
+/// three decisions, and a stop button.
 public struct ToolApprovalCardView: View {
     public let call: ToolCallItem
     public let systemImage: String
     public let onDecision: (ApprovalDecision) -> Void
+    /// Stops the reply. Shown as a small button in the corner when set.
+    public var onStop: (() -> Void)?
 
     @Environment(\.chatTheme) private var theme
     @Environment(\.chatBrand) private var brand
     @State private var showsDetails = false
 
-    public init(call: ToolCallItem, systemImage: String = "wrench.and.screwdriver", onDecision: @escaping (ApprovalDecision) -> Void) {
+    public init(call: ToolCallItem, systemImage: String = "wrench.and.screwdriver", onStop: (() -> Void)? = nil, onDecision: @escaping (ApprovalDecision) -> Void) {
         self.call = call
         self.systemImage = systemImage
+        self.onStop = onStop
         self.onDecision = onDecision
     }
 
@@ -192,7 +196,7 @@ public struct ToolApprovalCardView: View {
     }
 
     public var body: some View {
-        ChatCard(padding: 16) {
+        VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 Image(systemName: systemImage)
                     .font(.system(size: 15, weight: .semibold))
@@ -264,6 +268,23 @@ public struct ToolApprovalCardView: View {
                 }
             }
         }
+        .padding(16)
+        .padding(.bottom, onStop == nil ? 0 : 36)
+        .overlay(alignment: .bottomTrailing) {
+            if let onStop {
+                Button(action: onStop) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(theme.primaryActionForeground)
+                        .frame(width: 28, height: 28)
+                        .background(theme.primaryActionFill, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(14)
+                .accessibilityLabel("Stop")
+            }
+        }
+        .glassEffect(.regular.tint(theme.canvasColor.opacity(0.75)), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
     private func outlineButton(_ title: String, action: @escaping () -> Void) -> some View {

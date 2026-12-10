@@ -52,13 +52,18 @@ struct ThreadLayoutTests {
         #expect(rows.map(\.id) == ["u1", "a", "m1", "b", "m2"])
     }
 
-    @Test("Pending calls become approval cards and declined or blocked calls become declined rows")
+    @Test("Pending calls wait as running steps and declined or blocked calls become declined rows")
     func approvalAndDeclinedRows() {
         let rows = ThreadLayout.rows(
             items: [user("u1"), call("a", approval: .declined), result(for: "a", isError: true), call("b", approval: .blocked), call("c", approval: .pending)],
             isGenerating: false
         )
-        #expect(rows.map(\.id) == ["u1", "declined-a", "declined-b", "approval-c"])
+        #expect(rows.map(\.id) == ["u1", "declined-a", "declined-b", "c"])
+        guard case .activity(_, let entries) = rows[3], case .tool(let step) = entries.first else {
+            Issue.record("Expected the pending call as a running step")
+            return
+        }
+        #expect(step.isRunning)
     }
 
     @Test("Empty completed reasoning is hidden; empty in-progress reasoning is shown")
@@ -98,7 +103,7 @@ struct ThreadLayoutTests {
         #expect(streaming.last?.id == "m1")
 
         let approval = ThreadLayout.rows(items: [user("u1"), call("a", approval: .pending)], isGenerating: true)
-        #expect(approval.last?.id == "approval-a")
+        #expect(approval.last?.id == "a")
 
         let thought = ThreadLayout.rows(items: [user("u1"), .reasoning(ReasoningItem(id: "r1", summary: ["Done thinking."]))], isGenerating: true)
         #expect(thought.last?.id == "r1")

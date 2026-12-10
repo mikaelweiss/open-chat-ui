@@ -259,6 +259,14 @@ public struct ChatView: View {
                 FindInSessionBar(screen: screen)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
+            } else if let call = session.pendingApprovals.first {
+                ToolApprovalCardView(call: call, systemImage: approvalSystemImage(for: call), onStop: { session.send(.stopGeneration) }) { decision in
+                    session.send(.resolveApproval(callID: call.callID, decision: decision))
+                }
+                .id(call.callID)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
                 ChatComposerView(
                     session: session,
@@ -274,6 +282,11 @@ public struct ChatView: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: screen.notice)
+        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: session.pendingApprovals.first?.callID)
+    }
+
+    private func approvalSystemImage(for call: ToolCallItem) -> String {
+        configuration.capabilities.first { $0.id == call.capabilityID }?.systemImage ?? "wrench.and.screwdriver"
     }
 
     private var canUseProjects: Bool {
