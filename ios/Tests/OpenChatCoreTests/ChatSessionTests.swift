@@ -481,4 +481,18 @@ struct ChatSessionTests {
         #expect(outline.map(\.kind) == [.turn, .heading(level: 1), .heading(level: 2)])
         #expect(Set(outline.map(\.id)).count == outline.count)
     }
+
+    @Test("Renaming an artifact changes its title and ignores blank names")
+    func renameArtifact() async throws {
+        let artifact = ArtifactItem(id: "art", kind: .artifact, title: "Draft", mimeType: "text/markdown", storage: .inline("# Hi"))
+        let session = ChatSession(
+            conversation: ChatConversation(items: [.artifact(artifact)]),
+            transport: MockTransport(),
+            configuration: ChatSessionConfiguration(model: "m")
+        )
+        await session.perform(.renameArtifact(id: "art", title: "  Final plan  "))
+        #expect(session.conversation.items.compactMap(\.artifact).first?.title == "Final plan")
+        await session.perform(.renameArtifact(id: "art", title: "   "))
+        #expect(session.conversation.items.compactMap(\.artifact).first?.title == "Final plan")
+    }
 }

@@ -55,6 +55,8 @@ public enum ChatSessionCommand: Sendable {
     case regenerate
     case resolveApproval(callID: String, decision: ApprovalDecision)
     case setFeedback(messageID: String, MessageFeedback?)
+    /// Changes the title of an artifact or file in this chat. Blank titles are ignored.
+    case renameArtifact(id: String, title: String)
     case setModel(String)
     case setReasoningEffort(ReasoningEffort?)
     /// Replaces a user message's text, drops everything after it, and asks again.

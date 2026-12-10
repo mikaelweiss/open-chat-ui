@@ -50,14 +50,23 @@ struct ArtifactDocument: Sendable, Hashable {
         }
     }
 
-    static func fileExtension(for contentType: ArtifactPayload.ContentType) -> String {
+    static func fileExtension(for contentType: ArtifactPayload.ContentType, language: String? = nil) -> String {
         switch contentType {
         case .html: return "html"
         case .svg: return "svg"
         case .markdown: return "md"
-        case .code: return "txt"
+        case .code: return language.flatMap { codeExtensions[$0.lowercased()] } ?? "txt"
         }
     }
+
+    /// File extensions for common code languages, by their usual Markdown label.
+    static let codeExtensions: [String: String] = [
+        "swift": "swift", "python": "py", "py": "py", "javascript": "js", "js": "js", "typescript": "ts",
+        "ts": "ts", "tsx": "tsx", "jsx": "jsx", "kotlin": "kt", "java": "java", "go": "go", "rust": "rs",
+        "ruby": "rb", "c": "c", "cpp": "cpp", "c++": "cpp", "csharp": "cs", "c#": "cs", "php": "php",
+        "html": "html", "css": "css", "json": "json", "yaml": "yaml", "yml": "yml", "sql": "sql",
+        "shell": "sh", "bash": "sh", "sh": "sh", "zsh": "sh", "markdown": "md", "xml": "xml"
+    ]
 
     var typeLabel: String {
         switch contentType {

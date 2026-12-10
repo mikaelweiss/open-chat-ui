@@ -38,6 +38,8 @@ struct ChatToolbar: ToolbarContent {
     let shell: ChatShellChrome?
     let theme: ChatTheme
     let brand: OpenChatBrandConfig
+    /// The app publishes share links, so Share opens the link sheet instead of the system sheet.
+    let canShareLinks: Bool
 
     private var isEmpty: Bool { session.conversation.isEmpty }
     private var isIncognito: Bool { session.conversation.isIncognito }
@@ -146,8 +148,16 @@ struct ChatToolbar: ToolbarContent {
             } label: {
                 Label("Conversation outline", systemImage: "list.bullet.indent")
             }
-            ShareLink(item: SessionTranscript.text(for: session.conversation, assistantName: brand.assistantName)) {
-                Label("Share", systemImage: "square.and.arrow.up")
+            if canShareLinks, !isIncognito {
+                Button {
+                    screen.activeSheet = .shareConversation
+                } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+            } else {
+                ShareLink(item: SessionTranscript.text(for: session.conversation, assistantName: brand.assistantName)) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
             }
             if let shell, let saved = savedConversation {
                 Button {

@@ -25,6 +25,30 @@ public protocol CapabilityViewContext: AnyObject, Sendable {
     /// Stores small per-card UI state (quiz answers, servings) for this conversation.
     func persistCardState(_ state: JSONValue, forKey key: String)
     func loadCardState(forKey key: String) -> JSONValue?
+    /// Saves a new title for an artifact or file in this chat.
+    func renameArtifact(_ artifactID: String, to title: String)
+    /// A hosted link to the artifact, or `nil` when the app has no sharing service.
+    func artifactShareLink(for artifact: ArtifactItem) async throws -> URL?
+}
+
+extension CapabilityViewContext {
+    public func renameArtifact(_ artifactID: String, to title: String) {}
+    public func artifactShareLink(for artifact: ArtifactItem) async throws -> URL? { nil }
+}
+
+/// Who can open a shared chat link.
+public enum OpenChatShareAccess: String, Sendable, Hashable, CaseIterable {
+    case onlyMe
+    case anyoneWithLink
+}
+
+/// Publishes chats and artifacts as links on the host app's own servers. OpenChatUI only draws the
+/// Share sheets; without a provider it falls back to the system share sheet with the content itself.
+public protocol OpenChatSharingProvider: Sendable {
+    /// A link to the chat as it stands now. Later messages aren't included.
+    func shareLink(for conversation: ChatConversation, access: OpenChatShareAccess) async throws -> URL
+    /// A link to the artifact's latest version.
+    func shareLink(for artifact: ArtifactItem, conversationID: UUID) async throws -> URL
 }
 
 public typealias ToolResultViewRenderer = @MainActor (ToolResultItem, any CapabilityViewContext) -> AnyView

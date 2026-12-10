@@ -80,14 +80,18 @@ struct AttachmentImage: View {
 
 #if os(iOS)
 /// System share sheet, used for share requests from capability views.
-struct ActivityShareSheet: UIViewControllerRepresentable {
+public struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
-    func makeUIViewController(context: Context) -> UIActivityViewController {
+    public init(items: [Any]) {
+        self.items = items
+    }
+
+    public func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
 
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+    public func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 #endif
 

@@ -128,6 +128,12 @@ public final class ChatSession {
             message.feedback = feedback
             conversation.items[index] = .message(message)
             await persist()
+        case .renameArtifact(let id, let title):
+            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, let index = index(ofItem: id), case .artifact(var artifact) = conversation.items[index] else { return }
+            artifact.title = trimmed
+            conversation.items[index] = .artifact(artifact)
+            await persist()
         case .setModel(let model):
             configuration.model = model
             conversation.modelID = model

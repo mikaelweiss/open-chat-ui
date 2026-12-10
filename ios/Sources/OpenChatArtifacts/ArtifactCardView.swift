@@ -74,7 +74,7 @@ public struct ArtifactCardView: View {
     }
 }
 
-/// Full-screen artifact viewer with floating glass Close, Share, and a More menu with Edit details.
+/// Full-screen artifact viewer: native bar with Close, Share, and a More menu with Edit details.
 public struct ArtifactViewerSheet: View {
     public let artifact: ArtifactItem
     public let context: any CapabilityViewContext
@@ -82,8 +82,7 @@ public struct ArtifactViewerSheet: View {
 
     @State private var title: String
     @State private var isEditingDetails = false
-    @State private var draftTitle = ""
-    @State private var shareURL: URL?
+    @State private var isSharing = false
 
     @Environment(\.chatTheme) private var theme
     @Environment(\.openURL) private var openURL
@@ -109,10 +108,13 @@ public struct ArtifactViewerSheet: View {
                         Button(role: .close) { dismiss() }
                     }
                     ToolbarItemGroup(placement: .primaryAction) {
-                        shareButton
+                        Button {
+                            isSharing = true
+                        } label: {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
                         Menu {
                             Button {
-                                draftTitle = title
                                 isEditingDetails = true
                             } label: {
                                 Label("Edit details", systemImage: "pencil")
@@ -129,28 +131,24 @@ public struct ArtifactViewerSheet: View {
                         }
                     }
                 }
+                .navigationDestination(isPresented: $isEditingDetails) {
+                    ArtifactDetailsPage(title: title) { newTitle in
+                        title = newTitle
+                        context.renameArtifact(artifact.id, to: newTitle)
+                    }
+                }
         }
         .tint(theme.primaryTextColor)
-        .task { prepareShareFile() }
-        .alert("Edit details", isPresented: $isEditingDetails) {
-            TextField("Title", text: $draftTitle)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
-                let trimmed = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty { title = trimmed }
+        .sheet(isPresented: $isSharing) {
+            ArtifactShareSheet(artifact: artifact, title: title, context: context) {
+                isSharing = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    isEditingDetails = true
+                }
             }
-        } message: {
-            Text("Change the title shown for this artifact.")
-        }
-    }
-
-    // MARK: Chrome
-
-    @ViewBuilder private var shareButton: some View {
-        if let shareURL {
-            ShareLink(item: shareURL) { Label("Share", systemImage: "square.and.arrow.up") }
-        } else if let text = copyableText {
-            ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }
+            .environment(\.chatTheme, theme)
+            .presentationDetents([.medium, .large])
         }
     }
 
@@ -234,20 +232,220 @@ public struct ArtifactViewerSheet: View {
         guard artifact.kind == .artifact else { return nil }
         return ArtifactDocument(artifact: artifact)?.content
     }
+}
 
-    private func prepareShareFile() {
-        guard shareURL == nil else { return }
+/// One way to save an artifact: a file in a given format.
+struct ArtifactExportFormat: Identifiable, Hashable {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let filename: String
+    let data: Data
+
+    var id: String { filename }
+
+    /// The formats an artifact can be saved as, its own format first.
+    static func formats(for artifact: ArtifactItem, title: String) -> [ArtifactExportFormat] {
+        let base = ArtifactExport.sanitizedFilename(title.isEmpty ? artifact.title : title)
         switch artifact.kind {
         case .artifact:
-            guard let document = ArtifactDocument(artifact: artifact) else { return }
-            let filename = "\(title).\(ArtifactDocument.fileExtension(for: document.contentType))"
-            shareURL = TemporaryArtifactFile.write(Data(document.content.utf8), filename: filename, artifactID: artifact.id)
+            guard let document = ArtifactDocument(artifact: artifact) else { return [] }
+            let data = Data(document.content.utf8)
+            switch document.contentType {
+            case .html:
+                return [ArtifactExportFormat(title: "HTML", subtitle: "Standalone web page", systemImage: "chevron.left.forwardslash.chevron.right", filename: base + ".html", data: data)]
+            case .svg:
+                return [ArtifactExportFormat(title: "SVG", subtitle: "Scalable image", systemImage: "photo", filename: base + ".svg", data: data)]
+            case .markdown:
+                return [
+                    ArtifactExportFormat(title: "Markdown", subtitle: "Plain-text .md file", systemImage: "doc.richtext", filename: base + ".md", data: data),
+                    ArtifactExportFormat(title: "Plain text", subtitle: "Text without formatting", systemImage: "doc.plaintext", filename: base + ".txt", data: Data(MarkdownPlainText.from(document.content).utf8))
+                ]
+            case .code:
+                let ext = ArtifactDocument.fileExtension(for: .code, language: document.language)
+                return [
+                    ArtifactExportFormat(title: "Source file", subtitle: "." + ext + " file", systemImage: "curlybraces", filename: base + "." + ext, data: data),
+                    ArtifactExportFormat(title: "Plain text", subtitle: ".txt file", systemImage: "doc.plaintext", filename: base + ".txt", data: data)
+                ]
+            }
         case .file:
             let file = FileDocument(artifact: artifact)
-            guard let data = file.data else { return }
-            shareURL = TemporaryArtifactFile.write(data, filename: file.filename, artifactID: artifact.id)
+            guard let data = file.data else { return [] }
+            return [ArtifactExportFormat(title: file.filename, subtitle: "Original file", systemImage: "doc", filename: file.filename, data: data)]
         case .inlineWidget:
-            return
+            guard let widget = try? artifact.decodePayload(InteractiveWidgetPayload.self) else { return [] }
+            return [ArtifactExportFormat(title: "HTML", subtitle: "Standalone web page", systemImage: "chevron.left.forwardslash.chevron.right", filename: base + ".html", data: Data(widget.html.utf8))]
+        }
+    }
+}
+
+/// Share sheet for an artifact: a Share tab with a link that always shows the latest version, when the
+/// app has a sharing service, and an Export tab with the file formats it can be saved as.
+struct ArtifactShareSheet: View {
+    let artifact: ArtifactItem
+    let title: String
+    let context: any CapabilityViewContext
+    let onEditDetails: () -> Void
+
+    private enum Tab: String, CaseIterable, Identifiable {
+        case share = "Share"
+        case export = "Export"
+        var id: String { rawValue }
+    }
+
+    @Environment(\.chatTheme) private var theme
+    @State private var tab: Tab = .share
+    @State private var isCreatingLink = false
+    @State private var linkError: String?
+    @State private var sharedLink: SharedLink?
+    @State private var hasSharing = true
+
+    private struct SharedLink: Identifiable {
+        let url: URL
+        var id: URL { url }
+    }
+
+    private var formats: [ArtifactExportFormat] {
+        ArtifactExportFormat.formats(for: artifact, title: title)
+    }
+
+    var body: some View {
+        OpenChatSheet(title: title) {
+            Section {
+                Picker("Share or export", selection: $tab) {
+                    ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+            switch tab {
+            case .share: shareTab
+            case .export: exportTab
+            }
+        } trailing: {
+            Button(action: onEditDetails) {
+                Label("Edit details", systemImage: "pencil")
+            }
+        }
+        #if os(iOS)
+        .sheet(item: $sharedLink) { link in
+            ActivityShareSheet(items: [link.url])
+                .presentationDetents([.medium, .large])
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private var shareTab: some View {
+        if hasSharing {
+            OpenChatSheetSection("Sending this to someone?", footer: linkError ?? "Unlike a file, a link shows the latest version.") {
+                Button {
+                    makeLink(copy: true)
+                } label: {
+                    OpenChatSheetRow(systemImage: "link", title: isCreatingLink ? "Creating link..." : "Copy link")
+                }
+                .buttonStyle(.plain)
+                .disabled(isCreatingLink)
+                Button {
+                    makeLink(copy: false)
+                } label: {
+                    OpenChatSheetRow(systemImage: "square.and.arrow.up", title: "Share link")
+                }
+                .buttonStyle(.plain)
+                .disabled(isCreatingLink)
+            }
+        } else if let first = formats.first, let url = TemporaryArtifactFile.write(first.data, filename: first.filename, artifactID: artifact.id) {
+            OpenChatSheetSection(footer: "Sends a copy of the file. Later changes aren't included.") {
+                ShareLink(item: url) {
+                    OpenChatSheetRow(systemImage: "square.and.arrow.up", title: "Share file", subtitle: first.filename)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var exportTab: some View {
+        if formats.isEmpty {
+            OpenChatSheetSection {
+                OpenChatSheetRow(title: "This artifact can't be saved as a file.")
+            }
+        } else {
+            OpenChatSheetSection {
+                ForEach(formats) { format in
+                    if let url = TemporaryArtifactFile.write(format.data, filename: format.filename, artifactID: artifact.id) {
+                        ShareLink(item: url) {
+                            OpenChatSheetRow(systemImage: format.systemImage, title: format.title, subtitle: format.subtitle) {
+                                Image(systemName: "arrow.down.to.line")
+                                    .foregroundStyle(theme.mutedTextColor)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func makeLink(copy: Bool) {
+        isCreatingLink = true
+        linkError = nil
+        Task {
+            defer { isCreatingLink = false }
+            do {
+                guard let url = try await context.artifactShareLink(for: artifact) else {
+                    hasSharing = false
+                    return
+                }
+                if copy {
+                    context.copyToClipboard(url.absoluteString)
+                } else {
+                    #if os(iOS)
+                    sharedLink = SharedLink(url: url)
+                    #else
+                    context.copyToClipboard(url.absoluteString)
+                    #endif
+                }
+            } catch {
+                linkError = "The link couldn't be created. Try again."
+            }
+        }
+    }
+}
+
+/// "Edit details": the artifact's title, saved from the bar.
+struct ArtifactDetailsPage: View {
+    let title: String
+    let onSave: (String) -> Void
+
+    @Environment(\.chatTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+    @State private var hasLoaded = false
+
+    private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        OpenChatSheet(title: "Edit details", isPushed: true) {
+            OpenChatSheetSection("Title") {
+                TextField("Title", text: $draft)
+                    .font(theme.bodyFont)
+                    .foregroundStyle(theme.primaryTextColor)
+                    .padding(.vertical, 4)
+            }
+        } trailing: {
+            Button(role: .confirm) {
+                onSave(trimmed)
+                dismiss()
+            }
+            .disabled(trimmed.isEmpty)
+        }
+        .onAppear {
+            guard !hasLoaded else { return }
+            hasLoaded = true
+            draft = title
         }
     }
 }

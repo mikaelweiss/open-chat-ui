@@ -256,3 +256,21 @@ struct ArtifactCardSnippetTests {
         #expect(ArtifactCardView.snippet(for: code) == "let a = 1\nlet b = 2\nlet c = 3")
     }
 }
+
+@Suite("Artifact export formats")
+struct ArtifactExportFormatTests {
+    private func artifact(_ type: ArtifactPayload.ContentType, _ content: String, language: String? = nil) -> ArtifactItem {
+        let payload = ArtifactPayload(title: "My Plan", contentType: type, content: content, language: language)
+        let json = JSONValue.parse(String(decoding: try! JSONEncoder().encode(payload), as: UTF8.self))
+        return ArtifactItem(id: "a", kind: .artifact, title: "My Plan", mimeType: ArtifactDocument.mimeType(for: type), storage: .inline(content), payload: json)
+    }
+
+    @Test("Each kind offers its own format first, with plain text for documents and code")
+    func formats() {
+        #expect(ArtifactExportFormat.formats(for: artifact(.markdown, "# Hi **there**"), title: "My Plan").map(\.filename) == ["My Plan.md", "My Plan.txt"])
+        #expect(ArtifactExportFormat.formats(for: artifact(.code, "print(1)", language: "Python"), title: "My Plan").map(\.filename) == ["My Plan.py", "My Plan.txt"])
+        #expect(ArtifactExportFormat.formats(for: artifact(.html, "<p>Hi</p>"), title: "Renamed/Plan").map(\.filename) == ["Renamed-Plan.html"])
+        let text = ArtifactExportFormat.formats(for: artifact(.markdown, "# Hi **there**"), title: "My Plan")[1]
+        #expect(String(decoding: text.data, as: UTF8.self) == "Hi there")
+    }
+}

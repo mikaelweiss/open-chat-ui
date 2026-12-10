@@ -13,6 +13,7 @@ enum ChatSheet: Identifiable {
     case activitySummary(rowID: String)
     case capability(title: String, content: AnyView)
     case share(CapabilityShareItem)
+    case shareConversation
     case liveVoice
 
     var id: String {
@@ -27,6 +28,7 @@ enum ChatSheet: Identifiable {
         case .activitySummary(let rowID): return "activity-summary-" + rowID
         case .capability(let title, _): return "capability-" + title
         case .share: return "share"
+        case .shareConversation: return "share-conversation"
         case .liveVoice: return "live-voice"
         }
     }
@@ -126,12 +128,14 @@ final class ChatCapabilityContext: CapabilityViewContext {
     private weak var session: ChatSession?
     private let screen: ChatScreenState
     private let cardStateStore: any CardStateStoring
+    private let sharing: (any OpenChatSharingProvider)?
     var theme: ChatTheme
     let brand: OpenChatBrandConfig
 
     init(session: ChatSession, screen: ChatScreenState, configuration: OpenChatConfiguration) {
         self.session = session
         self.screen = screen
+        self.sharing = configuration.sharing
         self.cardStateStore = configuration.cardStateStore
         self.theme = configuration.theme ?? configuration.brand.darkTheme
         self.brand = configuration.brand
@@ -169,6 +173,15 @@ final class ChatCapabilityContext: CapabilityViewContext {
 
     func share(_ item: CapabilityShareItem) {
         screen.activeSheet = .share(item)
+    }
+
+    func renameArtifact(_ artifactID: String, to title: String) {
+        session?.send(.renameArtifact(id: artifactID, title: title))
+    }
+
+    func artifactShareLink(for artifact: ArtifactItem) async throws -> URL? {
+        guard let sharing else { return nil }
+        return try await sharing.shareLink(for: artifact, conversationID: conversationID)
     }
 
     func persistCardState(_ state: JSONValue, forKey key: String) {

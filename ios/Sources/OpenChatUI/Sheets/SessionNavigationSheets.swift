@@ -229,7 +229,7 @@ struct ActivitySheet: View {
 }
 
 /// Writes file artifacts to temporary files so they can be shared or saved.
-enum ArtifactExport {
+public enum ArtifactExport {
     static func systemImage(for artifact: ArtifactItem) -> String {
         switch artifact.kind {
         case .inlineWidget: return "square.grid.2x2"
@@ -279,7 +279,8 @@ enum ArtifactExport {
         return urls
     }
 
-    static func sanitizedFilename(_ name: String) -> String {
+    /// A filename-safe version of a title, or "File" when nothing usable is left.
+    public static func sanitizedFilename(_ name: String) -> String {
         let invalid = CharacterSet(charactersIn: "/\\:?%*|\"<>").union(.newlines).union(.controlCharacters)
         let cleaned = name.components(separatedBy: invalid).joined(separator: "-").trimmingCharacters(in: .whitespaces)
         let trimmed = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: "."))

@@ -135,6 +135,8 @@ public struct OpenChatConfiguration {
     public var cardStateStore: any CardStateStoring
     /// Shows the Settings button in the sidebar when set.
     public var onOpenSettings: (@MainActor () -> Void)?
+    /// Publishes chats and artifacts as links. `nil` shares the content through the system share sheet.
+    public var sharing: (any OpenChatSharingProvider)?
     /// Registers a remote MCP server. `nil` disables "Add custom connector" with an explanation.
     public var onAddCustomConnector: (@MainActor (_ name: String, _ url: URL) async throws -> ConnectorDescriptor)?
 
@@ -159,6 +161,7 @@ public struct OpenChatConfiguration {
         projectFiles: (any ProjectFileProviding)? = nil,
         cardStateStore: (any CardStateStoring)? = nil,
         onOpenSettings: (@MainActor () -> Void)? = nil,
+        sharing: (any OpenChatSharingProvider)? = nil,
         onAddCustomConnector: (@MainActor (_ name: String, _ url: URL) async throws -> ConnectorDescriptor)? = nil
     ) {
         self.endpoint = endpoint
@@ -180,6 +183,7 @@ public struct OpenChatConfiguration {
         self.projectFiles = projectFiles
         self.cardStateStore = cardStateStore ?? InMemoryCardStateStore()
         self.onOpenSettings = onOpenSettings
+        self.sharing = sharing
         self.onAddCustomConnector = onAddCustomConnector
     }
 

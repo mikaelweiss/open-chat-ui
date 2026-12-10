@@ -88,7 +88,7 @@ public struct ChatView: View {
         // Read here, where the bars still count: inside the fade, ignoring the safe area zeroes it.
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topBarHeight = $0 }
         .toolbar {
-            ChatToolbar(session: session, screen: screen, shell: shellChrome, theme: theme, brand: brand)
+            ChatToolbar(session: session, screen: screen, shell: shellChrome, theme: theme, brand: brand, canShareLinks: configuration.sharing != nil)
         }
         .openChatInlineNavigationTitle()
         .tint(theme.primaryTextColor)
@@ -325,6 +325,11 @@ public struct ChatView: View {
                 content
             }
             .presentationDetents([.medium, .large])
+        case .shareConversation:
+            if let sharing = configuration.sharing {
+                ConversationShareSheet(conversation: session.conversation, sharing: sharing)
+                    .presentationDetents([.medium])
+            }
         case .share(let item):
             ShareSheetContent(item: item)
                 .presentationDetents([.medium])
