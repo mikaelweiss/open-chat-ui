@@ -158,26 +158,28 @@ struct HarnessScenarioView: View {
 
     var body: some View {
         if let incognito = build.incognitoSession, build.workspace.isIncognito {
-            ChatView(
-                session: incognito,
-                configuration: build.configuration,
-                shellChrome: ChatShellChrome(
-                    workspace: build.workspace,
-                    options: .full,
-                    openSidebar: { [model, workspace = build.workspace] in
-                        model.opensSidebarAfterIncognito = true
-                        workspace.send(.exitIncognito)
-                    },
-                    bottomBar: AnyView(WorkspaceBottomBar(selection: Binding(
-                        get: { .chats },
-                        set: { [model, workspace = build.workspace] tab in
-                            guard tab != .chats else { return }
-                            model.tabAfterIncognito = tab
+            NavigationStack {
+                ChatView(
+                    session: incognito,
+                    configuration: build.configuration,
+                    shellChrome: ChatShellChrome(
+                        workspace: build.workspace,
+                        options: .full,
+                        openSidebar: { [model, workspace = build.workspace] in
+                            model.opensSidebarAfterIncognito = true
                             workspace.send(.exitIncognito)
-                        }
-                    )))
+                        },
+                        bottomBar: AnyView(WorkspaceBottomBar(selection: Binding(
+                            get: { .chats },
+                            set: { [model, workspace = build.workspace] tab in
+                                guard tab != .chats else { return }
+                                model.tabAfterIncognito = tab
+                                workspace.send(.exitIncognito)
+                            }
+                        )))
+                    )
                 )
-            )
+            }
             .openChatEnvironment(build.configuration)
         } else {
             let mock = build.scenario.mockScenario

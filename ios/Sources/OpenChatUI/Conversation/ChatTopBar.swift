@@ -29,14 +29,15 @@ public struct ChatShellChrome {
     }
 }
 
-/// Floating glass chrome at the top of the chat.
-struct ChatTopBar: View {
+/// The chat's buttons in the native navigation bar: sidebar on the leading side, and Incognito, New
+/// chat or Activity, and the session menu on the trailing side. The system groups and places them
+/// exactly as it does on every other screen.
+struct ChatToolbar: ToolbarContent {
     let session: ChatSession
     let screen: ChatScreenState
     let shell: ChatShellChrome?
-
-    @Environment(\.chatTheme) private var theme
-    @Environment(\.chatBrand) private var brand
+    let theme: ChatTheme
+    let brand: OpenChatBrandConfig
 
     private var isEmpty: Bool { session.conversation.isEmpty }
     private var isIncognito: Bool { session.conversation.isIncognito }
@@ -46,88 +47,53 @@ struct ChatTopBar: View {
         shell?.workspace.conversations.first { $0.id == session.conversation.id }
     }
 
-    var body: some View {
-        GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 12) {
-                if let shell, shell.options.contains(.sidebar) {
-                    GlassCircleButton(accessibilityLabel: "Open sidebar", action: { shell.openSidebar() }) {
-                        MenuBarsGlyph()
-                    }
+    var body: some ToolbarContent {
+        if let shell, shell.options.contains(.sidebar) {
+            ToolbarItem(placement: .navigation) {
+                Button { shell.openSidebar() } label: {
+                    MenuBarsGlyph()
                 }
-                Spacer(minLength: 0)
-                trailing
+                .accessibilityLabel("Open sidebar")
             }
         }
-        .overlay {
-            if isIncognito {
+        if isIncognito {
+            ToolbarItem(placement: .principal) {
                 Text("Incognito")
                     .font(theme.bodyFont.weight(.semibold))
                     .foregroundStyle(theme.primaryTextColor)
-                    .allowsHitTesting(false)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
-        .background(alignment: .top) { scrollFade }
-    }
-
-    /// Fades the thread out under the floating controls so text and cards don't clash with the glass.
-    private var scrollFade: some View {
-        LinearGradient(
-            stops: [
-                .init(color: theme.canvasColor, location: 0),
-                .init(color: theme.canvasColor, location: 0.5),
-                .init(color: theme.canvasColor.opacity(0.75), location: 0.72),
-                .init(color: .clear, location: 1)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .padding(.bottom, -14)
-        .ignoresSafeArea(edges: .top)
-        .allowsHitTesting(false)
-    }
-
-    @ViewBuilder
-    private var trailing: some View {
         if isIncognito, let shell {
-            GlassCircleButton(systemImage: "xmark", accessibilityLabel: "Leave Incognito") {
-                shell.workspace.send(.exitIncognito)
+            ToolbarItem(placement: .primaryAction) {
+                Button { shell.workspace.send(.exitIncognito) } label: {
+                    Label("Leave Incognito", systemImage: "xmark")
+                }
             }
         } else if isEmpty {
             if let shell, shell.options.contains(.incognito) {
-                GlassCircleButton(accessibilityLabel: "Start an Incognito chat", action: { shell.workspace.send(.enterIncognito) }) {
-                    GhostGlyph()
+                ToolbarItem(placement: .primaryAction) {
+                    Button { shell.workspace.send(.enterIncognito) } label: {
+                        GhostGlyph()
+                    }
+                    .accessibilityLabel("Start an Incognito chat")
                 }
             }
         } else {
-            HStack(spacing: 0) {
+            ToolbarItemGroup(placement: .primaryAction) {
                 if hasActivity {
-                    capsuleButton("rectangle.stack", label: "Activity") {
-                        screen.activeSheet = .activity
+                    Button { screen.activeSheet = .activity } label: {
+                        Label("Activity", systemImage: "rectangle.stack")
                     }
                 } else if let shell {
-                    capsuleButton("square.and.pencil", label: "New chat") {
-                        shell.workspace.send(.newSession())
+                    Button { shell.workspace.send(.newSession()) } label: {
+                        Image(systemName: "square.and.pencil")
+                            .offset(newChatGlyphOffset)
                     }
+                    .accessibilityLabel("New chat")
                 }
                 sessionMenu
             }
-            .glassEffect(.regular.interactive(), in: .capsule)
         }
-    }
-
-    private func capsuleButton(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .foregroundStyle(theme.primaryTextColor)
-                .offset(systemImage == "square.and.pencil" ? newChatGlyphOffset : .zero)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 
     private var sessionMenu: some View {
@@ -181,13 +147,9 @@ struct ChatTopBar: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .foregroundStyle(theme.primaryTextColor)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            Label("More options", systemImage: "ellipsis")
         }
         .menuOrder(.fixed)
-        .accessibilityLabel("More options")
     }
 }
 

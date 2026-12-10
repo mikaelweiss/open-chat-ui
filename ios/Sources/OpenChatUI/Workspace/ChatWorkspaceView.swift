@@ -247,23 +247,25 @@ public struct ChatWorkspaceView: View {
     @ViewBuilder
     private var chatsContent: some View {
         if let session = workspace.activeSession {
-            ChatView(
-                session: session,
-                configuration: configuration,
-                shellChrome: ChatShellChrome(
-                    workspace: workspace,
-                    options: options,
-                    openSidebar: { openSidebar() },
-                    bottomBar: options.contains(.bottomBar) ? AnyView(bottomBar) : nil,
-                    pendingArtifactID: pendingArtifactID,
-                    clearPendingArtifact: { pendingArtifactID = nil }
-                ),
-                initialDraftAttachments: isInitialSession(session) ? initialDraftAttachments : [],
-                initialDrawer: isInitialSession(session) ? initialDrawer : nil,
-                initialSelectedPhotoIDs: isInitialSession(session) ? initialSelectedPhotoIDs : [],
-                initialSheet: isInitialSession(session) ? initialSheet : nil,
-                initialArtifactID: isInitialSession(session) ? initialArtifactID : nil
-            )
+            NavigationStack {
+                ChatView(
+                    session: session,
+                    configuration: configuration,
+                    shellChrome: ChatShellChrome(
+                        workspace: workspace,
+                        options: options,
+                        openSidebar: { openSidebar() },
+                        bottomBar: options.contains(.bottomBar) ? AnyView(bottomBar) : nil,
+                        pendingArtifactID: pendingArtifactID,
+                        clearPendingArtifact: { pendingArtifactID = nil }
+                    ),
+                    initialDraftAttachments: isInitialSession(session) ? initialDraftAttachments : [],
+                    initialDrawer: isInitialSession(session) ? initialDrawer : nil,
+                    initialSelectedPhotoIDs: isInitialSession(session) ? initialSelectedPhotoIDs : [],
+                    initialSheet: isInitialSession(session) ? initialSheet : nil,
+                    initialArtifactID: isInitialSession(session) ? initialArtifactID : nil
+                )
+            }
             .id(ObjectIdentifier(session))
             // Old and new chats crossfade while the card slides back, so the switch never snaps.
             .transition(.opacity.animation(.easeInOut(duration: 0.24)))

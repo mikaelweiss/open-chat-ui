@@ -2,7 +2,8 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// A complete, embeddable chat screen: thread, floating glass chrome, composer, drawers, and sheets.
+/// A complete, embeddable chat screen: thread, composer, drawers, and sheets. Its buttons go in the
+/// navigation bar, so embed it in a `NavigationStack`.
 ///
 /// It is a thin projection over `ChatSession`. Every change to the conversation goes through
 /// `ChatSessionCommand`s; this view only keeps presentation state such as open sheets.
@@ -16,6 +17,8 @@ public struct ChatView: View {
     @State private var greetingDate = Date()
     @State private var pendingArtifact: ArtifactItem?
     @State private var isKeyboardVisible = false
+    /// Status bar plus navigation bar height, which the top fade covers.
+    @State private var topBarHeight: CGFloat = 0
     /// Height of the shell's tab bar, reserved under the composer while the keyboard is down.
     @State private var shellBarHeight: CGFloat = 60
     private let initialSheet: ChatInitialSheet?
@@ -79,11 +82,16 @@ public struct ChatView: View {
             } else {
                 MessageThreadView(session: session, screen: screen, configuration: configuration, context: context)
                     .overlay(alignment: .bottom) { scrollToBottomButton }
+                topFade
             }
         }
-        .safeAreaBar(edge: .top, spacing: 0) {
-            ChatTopBar(session: session, screen: screen, shell: shellChrome)
+        // Read here, where the bars still count: inside the fade, ignoring the safe area zeroes it.
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topBarHeight = $0 }
+        .toolbar {
+            ChatToolbar(session: session, screen: screen, shell: shellChrome, theme: theme, brand: brand)
         }
+        .openChatInlineNavigationTitle()
+        .tint(theme.primaryTextColor)
         .safeAreaBar(edge: .bottom, spacing: 0) {
             bottomStack
         }
@@ -175,6 +183,19 @@ public struct ChatView: View {
         .animation(.snappy, value: screen.isFindActive)
         .animation(.snappy, value: showsShellBottomBar)
         .openChatEnvironment(configuration)
+    }
+
+    /// Fades the thread out under the navigation bar so text and cards never clash with its buttons.
+    private var topFade: some View {
+        VStack(spacing: 0) {
+            theme.canvasColor.opacity(0.92)
+                .frame(height: topBarHeight)
+            LinearGradient(colors: [theme.canvasColor.opacity(0.92), theme.canvasColor.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 24)
+            Spacer(minLength: 0)
+        }
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
     }
 
     // MARK: Empty state
