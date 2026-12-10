@@ -204,48 +204,24 @@ public struct ChatWorkspaceView: View {
         .openChatEnvironment(configuration)
     }
 
-    @ViewBuilder
+    /// Every tab stays alive and only the selected one shows, like a native tab view, so switching
+    /// back to Chats keeps its scroll position instead of rebuilding the thread.
     private var mainContent: some View {
-        switch selectedTab {
-        case .chats:
-            if let session = workspace.activeSession {
-                ChatView(
-                    session: session,
-                    configuration: configuration,
-                    shellChrome: ChatShellChrome(
+        ZStack {
+            tabLayer(.chats) { chatsContent }
+            if options.contains(.projects) {
+                tabLayer(.projects) {
+                    ProjectsHubView(
                         workspace: workspace,
-                        options: options,
-                        openSidebar: { openSidebar() },
-                        bottomBar: options.contains(.bottomBar) ? AnyView(bottomBar) : nil,
-                        pendingArtifactID: pendingArtifactID,
-                        clearPendingArtifact: { pendingArtifactID = nil }
-                    ),
-                    initialDraftAttachments: isInitialSession(session) ? initialDraftAttachments : [],
-                    initialDrawer: isInitialSession(session) ? initialDrawer : nil,
-                    initialSelectedPhotoIDs: isInitialSession(session) ? initialSelectedPhotoIDs : [],
-                    initialSheet: isInitialSession(session) ? initialSheet : nil,
-                    initialArtifactID: isInitialSession(session) ? initialArtifactID : nil
-                )
-                .id(ObjectIdentifier(session))
-                // Old and new chats crossfade while the card slides back, so the switch never snaps.
-                .transition(.opacity.animation(.easeInOut(duration: 0.24)))
-            } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        case .projects:
-            tabPage {
-                ProjectsHubView(
-                    workspace: workspace,
-                    configuration: configuration,
-                    openSidebar: options.contains(.sidebar) ? { openSidebar() } : nil,
-                    bottomBar: tabBar
-                ) {
-                    selectedTab = .chats
+                        configuration: configuration,
+                        openSidebar: options.contains(.sidebar) ? { openSidebar() } : nil,
+                        bottomBar: tabBar
+                    ) {
+                        selectedTab = .chats
+                    }
                 }
             }
-        case .artifacts:
-            tabPage {
+            tabLayer(.artifacts) {
                 ArtifactsLibraryView(
                     workspace: workspace,
                     openSidebar: options.contains(.sidebar) ? { openSidebar() } : nil,
@@ -259,13 +235,47 @@ public struct ChatWorkspaceView: View {
         }
     }
 
+    private func tabLayer<Content: View>(_ tab: WorkspaceTab, @ViewBuilder content: () -> Content) -> some View {
+        let isSelected = selectedTab == tab
+        return content()
+            .opacity(isSelected ? 1 : 0)
+            .allowsHitTesting(isSelected)
+            .accessibilityHidden(!isSelected)
+            .zIndex(isSelected ? 1 : 0)
+    }
+
+    @ViewBuilder
+    private var chatsContent: some View {
+        if let session = workspace.activeSession {
+            ChatView(
+                session: session,
+                configuration: configuration,
+                shellChrome: ChatShellChrome(
+                    workspace: workspace,
+                    options: options,
+                    openSidebar: { openSidebar() },
+                    bottomBar: options.contains(.bottomBar) ? AnyView(bottomBar) : nil,
+                    pendingArtifactID: pendingArtifactID,
+                    clearPendingArtifact: { pendingArtifactID = nil }
+                ),
+                initialDraftAttachments: isInitialSession(session) ? initialDraftAttachments : [],
+                initialDrawer: isInitialSession(session) ? initialDrawer : nil,
+                initialSelectedPhotoIDs: isInitialSession(session) ? initialSelectedPhotoIDs : [],
+                initialSheet: isInitialSession(session) ? initialSheet : nil,
+                initialArtifactID: isInitialSession(session) ? initialArtifactID : nil
+            )
+            .id(ObjectIdentifier(session))
+            // Old and new chats crossfade while the card slides back, so the switch never snaps.
+            .transition(.opacity.animation(.easeInOut(duration: 0.24)))
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
     /// Only the first session gets the launch-time draft, so Harness scenarios open in the right state.
     private func isInitialSession(_ session: ChatSession) -> Bool {
         initialSessionID.map { $0 == ObjectIdentifier(session) } ?? true
-    }
-
-    private func tabPage<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content()
     }
 
     private var tabBar: AnyView? {
