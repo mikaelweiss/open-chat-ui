@@ -30,6 +30,11 @@ public final class VoiceController {
         self.recorder = recorder ?? SystemAudioRecorder()
     }
 
+    /// Microphone loudness from 0 to 1 while recording.
+    public var inputLevel: Double {
+        recorder.inputLevel
+    }
+
     public var isRecording: Bool {
         state == .recording
     }

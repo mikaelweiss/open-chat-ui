@@ -51,6 +51,12 @@ public protocol VoiceInteractionProvider: AnyObject, Sendable {
     func cancelRecording()
     func readAloud(_ text: String, messageID: String?) async
     func stopSpeaking()
+    /// Microphone loudness from 0 to 1 while recording, for the level meter.
+    var inputLevel: Double { get }
+}
+
+extension VoiceInteractionProvider {
+    public var inputLevel: Double { 0 }
 }
 
 /// Renderers for the artifact kinds that `OpenChatArtifacts` provides. `OpenChatUI` never imports WebKit;

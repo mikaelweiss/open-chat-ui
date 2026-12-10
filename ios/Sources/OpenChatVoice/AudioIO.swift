@@ -21,6 +21,12 @@ public protocol AudioRecording: AnyObject {
     func stop() throws -> AudioInput
     /// Stops recording and discards the audio.
     func cancel()
+    /// Current microphone loudness from 0 (silence) to 1, for level meters.
+    var inputLevel: Double { get }
+}
+
+extension AudioRecording {
+    public var inputLevel: Double { 0 }
 }
 
 #if canImport(AVFoundation)
@@ -110,6 +116,7 @@ public final class SystemAudioRecorder: AudioRecording {
         ]
         do {
             let recorder = try AVAudioRecorder(url: url, settings: settings)
+            recorder.isMeteringEnabled = true
             guard recorder.record() else {
                 throw ChatError(.unknown, diagnostic: "AVAudioRecorder refused to start")
             }
@@ -118,6 +125,17 @@ public final class SystemAudioRecorder: AudioRecording {
         } catch {
             throw ChatError.wrap(error)
         }
+    }
+
+    public var inputLevel: Double {
+        guard let recorder, recorder.isRecording else { return 0 }
+        recorder.updateMeters()
+        return Self.normalizedLevel(decibels: Double(recorder.averagePower(forChannel: 0)))
+    }
+
+    /// Maps average power in dBFS to 0...1, treating -50 dB and below as silence.
+    nonisolated static func normalizedLevel(decibels: Double) -> Double {
+        min(1, max(0, (decibels + 50) / 50))
     }
 
     public func stop() throws -> AudioInput {

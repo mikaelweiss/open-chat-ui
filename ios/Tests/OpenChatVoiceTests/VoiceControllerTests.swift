@@ -190,3 +190,15 @@ struct VoiceControllerTests {
         #expect(await controller.transcribe(sampleAudio) == "second")
     }
 }
+
+#if canImport(AVFoundation)
+@Suite("Microphone level")
+struct MicrophoneLevelTests {
+    @Test("Average power maps to 0...1 with -50 dB and below as silence", arguments: [
+        (-160.0, 0.0), (-50.0, 0.0), (-25.0, 0.5), (0.0, 1.0), (6.0, 1.0)
+    ])
+    func normalizedLevel(decibels: Double, expected: Double) {
+        #expect(SystemAudioRecorder.normalizedLevel(decibels: decibels) == expected)
+    }
+}
+#endif

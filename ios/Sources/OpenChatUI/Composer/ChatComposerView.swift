@@ -252,20 +252,26 @@ struct ChatComposerView: View {
                 if isTranscribing {
                     ProgressView()
                         .controlSize(.small)
+                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                } else if isRecording, let voice {
+                    VoiceLevelBars(level: { voice.inputLevel })
+                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
                 } else {
-                    Image(systemName: isRecording ? "mic.fill" : "mic")
+                    Image(systemName: "mic")
                         .font(.system(size: 16, weight: .medium))
-                        .symbolEffect(.pulse, isActive: isRecording)
+                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
                 }
             }
-            .foregroundStyle(isRecording ? theme.onAccentColor : theme.primaryTextColor)
-            .frame(width: 36, height: 36)
-            .background(isRecording ? theme.recordingColor : theme.hairlineColor, in: Circle())
-            .contentShape(Circle())
+            .foregroundStyle(theme.primaryTextColor)
+            .frame(width: isRecording ? 56 : 36, height: 36)
+            .background(theme.hairlineColor, in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(isTranscribing)
-        .accessibilityLabel(isRecording ? "Stop dictation" : "Dictate")
+        .animation(.spring(response: 0.32, dampingFraction: 0.8), value: isRecording)
+        .animation(.spring(response: 0.32, dampingFraction: 0.8), value: isTranscribing)
+        .accessibilityLabel(isRecording ? "Stop dictation" : (isTranscribing ? "Transcribing" : "Dictate"))
     }
 
     @ViewBuilder
@@ -437,5 +443,34 @@ struct SkillChip: View {
     static func slug(for skill: ChatSkill) -> String {
         let words = skill.name.lowercased().split { !$0.isLetter && !$0.isNumber }
         return "/" + (words.isEmpty ? skill.id : words.joined(separator: "-"))
+    }
+}
+
+/// Five bars that follow the microphone level while dictating. The outer bars move less, so the
+/// meter reads as a voice shape instead of a flat block.
+struct VoiceLevelBars: View {
+    let level: () -> Double
+
+    @State private var smoothed: Double = 0
+
+    private static let weights: [Double] = [0.45, 0.75, 1, 0.75, 0.45]
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 3) {
+                ForEach(Self.weights.indices, id: \.self) { index in
+                    let wobble = (sin(time * 9 + Double(index) * 1.3) + 1) / 2
+                    let height = 4 + 16 * Self.weights[index] * min(1, smoothed * (0.75 + 0.25 * wobble))
+                    Capsule()
+                        .frame(width: 3, height: height)
+                }
+            }
+            .frame(height: 20)
+            .onChange(of: context.date) {
+                smoothed = smoothed * 0.6 + level() * 0.4
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
