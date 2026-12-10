@@ -58,15 +58,8 @@ struct WorkspaceSidebar: View {
 
             bottomBar
         }
-        .frame(width: 316)
         .frame(maxHeight: .infinity)
-        .background(theme.surfaceColor.ignoresSafeArea())
-        .overlay(alignment: .trailing) {
-            Rectangle()
-                .fill(theme.hairlineColor)
-                .frame(width: 1)
-                .ignoresSafeArea()
-        }
+        .background(theme.canvasColor.ignoresSafeArea())
         .onChange(of: searchText) { _, query in
             workspace.send(.searchSessions(query))
         }
@@ -135,17 +128,18 @@ struct WorkspaceSidebar: View {
 
     private var recentsSection: some View {
         VStack(alignment: .leading, spacing: 2) {
-            sectionHeader("Recents", isExpanded: nil, action: nil)
-            if workspace.recentConversations.isEmpty {
+            if !workspace.recentConversations.isEmpty {
+                sectionHeader("Recents", isExpanded: nil, action: nil)
+                ForEach(workspace.recentConversations) { conversation in
+                    conversationRow(conversation)
+                }
+            } else if workspace.conversations.isEmpty {
+                sectionHeader("Recents", isExpanded: nil, action: nil)
                 Text("Your chats show up here.")
                     .font(theme.captionFont)
                     .foregroundStyle(theme.mutedTextColor)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-            } else {
-                ForEach(workspace.recentConversations) { conversation in
-                    conversationRow(conversation)
-                }
             }
         }
     }

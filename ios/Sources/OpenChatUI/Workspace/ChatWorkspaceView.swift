@@ -58,6 +58,15 @@ public struct ChatWorkspaceView: View {
     private let initialSheet: ChatInitialSheet?
 
     @State private var isSidebarOpen: Bool
+    /// Horizontal travel of an in-progress sidebar drag, in points.
+    @State private var sidebarDrag: CGFloat = 0
+    /// Whether the current drag moves the sidebar; decided by the first movement.
+    @State private var isSidebarDragHorizontal: Bool?
+
+    /// How much of the chat stays visible beside the open sidebar.
+    private static let sidebarPeek: CGFloat = 30
+    /// Width of the leading strip that starts an open gesture.
+    private static let sidebarEdgeWidth: CGFloat = 16
     @State private var selectedTab: WorkspaceTab
     @State private var hasLoaded = false
     @State private var initialSessionID: ObjectIdentifier?
@@ -94,40 +103,52 @@ public struct ChatWorkspaceView: View {
     }
 
     public var body: some View {
-        ZStack(alignment: .leading) {
-            theme.canvasColor.ignoresSafeArea()
+        GeometryReader { proxy in
+            let sidebarWidth = max(0, proxy.size.width - Self.sidebarPeek)
+            let progress = sidebarProgress(width: sidebarWidth)
+            ZStack(alignment: .leading) {
+                theme.canvasColor.ignoresSafeArea()
 
-            mainContent
-                .disabled(isSidebarOpen)
-
-            if isSidebarOpen {
-                theme.canvasColor.opacity(0.55)
-                    .ignoresSafeArea()
-                    .onTapGesture { closeSidebar() }
-                    .transition(.opacity)
-                    .accessibilityLabel("Close sidebar")
-                    .accessibilityAddTraits(.isButton)
-
-                WorkspaceSidebar(
-                    workspace: workspace,
-                    configuration: configuration,
-                    options: options,
-                    onClose: { closeSidebar() },
-                    onOpenChat: {
-                        selectedTab = .chats
-                        closeSidebar()
+                mainContent
+                    .disabled(isSidebarOpen)
+                    .overlay {
+                        theme.canvasColor
+                            .opacity(0.45 * progress)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(isSidebarOpen)
+                            .onTapGesture { closeSidebar() }
+                            .accessibilityLabel("Close sidebar")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityHidden(!isSidebarOpen)
                     }
-                )
-                .transition(.move(edge: .leading))
-                .gesture(
-                    DragGesture(minimumDistance: 20)
-                        .onEnded { value in
-                            if value.translation.width < -60 { closeSidebar() }
+                    .overlay(alignment: .leading) {
+                        if options.contains(.sidebar) && !isSidebarOpen {
+                            Color.clear
+                                .frame(width: Self.sidebarEdgeWidth)
+                                .contentShape(Rectangle())
+                                .ignoresSafeArea()
+                                .gesture(sidebarDragGesture(width: sidebarWidth))
                         }
-                )
+                    }
+                    .offset(x: sidebarWidth * progress)
+
+                if progress > 0 {
+                    WorkspaceSidebar(
+                        workspace: workspace,
+                        configuration: configuration,
+                        options: options,
+                        onClose: { closeSidebar() },
+                        onOpenChat: {
+                            selectedTab = .chats
+                            closeSidebar()
+                        }
+                    )
+                    .frame(width: sidebarWidth)
+                    .offset(x: -sidebarWidth * (1 - progress))
+                }
             }
+            .simultaneousGesture(sidebarDragGesture(width: sidebarWidth), including: isSidebarOpen ? .all : .none)
         }
-        .animation(.snappy(duration: 0.3), value: isSidebarOpen)
         .task {
             guard !hasLoaded else { return }
             hasLoaded = true
@@ -230,11 +251,45 @@ public struct ChatWorkspaceView: View {
     }
 
     private func openSidebar() {
-        isSidebarOpen = true
+        setSidebarOpen(true)
     }
 
     private func closeSidebar() {
-        isSidebarOpen = false
+        setSidebarOpen(false)
+    }
+
+    private func setSidebarOpen(_ isOpen: Bool) {
+        withAnimation(.snappy(duration: 0.32)) {
+            isSidebarOpen = isOpen
+            sidebarDrag = 0
+        }
+    }
+
+    /// 0 is closed and 1 is open, following the finger while a drag is in progress.
+    private func sidebarProgress(width: CGFloat) -> CGFloat {
+        guard width > 0 else { return isSidebarOpen ? 1 : 0 }
+        return min(1, max(0, (isSidebarOpen ? 1 : 0) + sidebarDrag / width))
+    }
+
+    /// Follows horizontal drags and settles open or closed from where the drag would end.
+    private func sidebarDragGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { value in
+                if isSidebarDragHorizontal == nil {
+                    isSidebarDragHorizontal = abs(value.translation.width) > abs(value.translation.height)
+                }
+                guard isSidebarDragHorizontal == true else { return }
+                sidebarDrag = value.translation.width
+            }
+            .onEnded { value in
+                defer { isSidebarDragHorizontal = nil }
+                guard isSidebarDragHorizontal == true, width > 0 else {
+                    setSidebarOpen(isSidebarOpen)
+                    return
+                }
+                let predicted = (isSidebarOpen ? 1 : 0) + value.predictedEndTranslation.width / width
+                setSidebarOpen(predicted > 0.5)
+            }
     }
 }
 
