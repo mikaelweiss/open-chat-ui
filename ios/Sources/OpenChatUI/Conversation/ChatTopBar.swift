@@ -110,6 +110,7 @@ struct ChatTopBar: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .foregroundStyle(theme.primaryTextColor)
+                .offset(systemImage == "square.and.pencil" ? newChatGlyphOffset : .zero)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

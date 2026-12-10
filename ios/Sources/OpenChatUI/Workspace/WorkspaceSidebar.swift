@@ -166,20 +166,22 @@ struct WorkspaceSidebar: View {
         } label: {
             HStack(spacing: 4) {
                 Text(title)
-                    .font(theme.captionFont.weight(.semibold))
-                if let isExpanded {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                }
+                    .font(theme.bodyFont(size: 15, weight: .semibold))
                 Spacer()
+                if let isExpanded {
+                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                }
             }
-            .foregroundStyle(theme.mutedTextColor)
+            .foregroundStyle(theme.secondaryTextColor)
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(action == nil)
+        .allowsHitTesting(action != nil)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func projectRow(_ project: ChatProject) -> some View {
@@ -272,16 +274,19 @@ struct WorkspaceSidebar: View {
     // MARK: Bottom bar
 
     private var bottomBar: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
                 if let openSettings = configuration.onOpenSettings {
-                    GlassCircleButton(systemImage: "gearshape", accessibilityLabel: "Settings") {
-                        openSettings()
+                    GlassCircleButton(size: Self.barHeight, accessibilityLabel: "Settings", action: { openSettings() }) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 19, weight: .medium))
+                            .foregroundStyle(theme.primaryTextColor)
                     }
                 }
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .foregroundStyle(theme.mutedTextColor)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(theme.secondaryTextColor)
                     TextField("Search", text: $searchText)
                         .font(theme.bodyFont)
                         .foregroundStyle(theme.primaryTextColor)
@@ -297,17 +302,21 @@ struct WorkspaceSidebar: View {
                         .accessibilityLabel("Clear search")
                     }
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 44)
+                .padding(.horizontal, 16)
+                .frame(height: Self.barHeight)
                 .glassEffect(.regular.interactive(), in: .capsule)
 
-                PrimaryCircleButton(systemImage: "square.and.pencil", size: 44, accessibilityLabel: "New chat") {
+                PrimaryCircleButton(systemImage: "square.and.pencil", size: Self.barHeight, glyphOffset: newChatGlyphOffset, accessibilityLabel: "New chat") {
                     workspace.send(.newSession())
                     onOpenChat()
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.leading, 20)
+        .padding(.trailing, 24)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
     }
+
+    private static let barHeight: CGFloat = 48
 }

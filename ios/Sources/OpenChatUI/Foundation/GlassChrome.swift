@@ -41,6 +41,8 @@ extension GlassCircleButton where Label == Image {
 struct PrimaryCircleButton: View {
     var systemImage: String
     var size: CGFloat = 36
+    /// Nudges glyphs whose drawing sits off-center in their box, such as `square.and.pencil`.
+    var glyphOffset: CGSize = .zero
     var accessibilityLabel: String
     var action: () -> Void
 
@@ -51,6 +53,7 @@ struct PrimaryCircleButton: View {
             Image(systemName: systemImage)
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(theme.primaryActionForeground)
+                .offset(glyphOffset)
                 .frame(width: size, height: size)
                 .background(theme.primaryActionFill, in: Circle())
                 .contentShape(Circle())
@@ -59,6 +62,10 @@ struct PrimaryCircleButton: View {
         .accessibilityLabel(accessibilityLabel)
     }
 }
+
+/// `square.and.pencil` draws its pencil past the square's top-right corner, so a box-centered glyph
+/// looks low. This offset centers it by eye.
+let newChatGlyphOffset = CGSize(width: -0.5, height: -1.5)
 
 /// Two uneven horizontal bars: the sidebar menu glyph.
 public struct MenuBarsGlyph: View {
