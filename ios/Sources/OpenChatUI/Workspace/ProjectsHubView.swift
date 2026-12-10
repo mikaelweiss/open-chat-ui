@@ -5,122 +5,229 @@ import UniformTypeIdentifiers
 @preconcurrency import PhotosUI
 #endif
 
-/// Projects: Pinned and All projects, an Active/Archived filter, and "New project".
+/// Short dates for list rows: "now", "5m", "3h", "Apr 26", or "Dec 3, 2025" for other years.
+enum ShortDate {
+    static func text(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 60 { return "now" }
+        if seconds < 3_600 { return "\(Int(seconds / 60))m" }
+        if seconds < 86_400 { return "\(Int(seconds / 3_600))h" }
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        var style = Date.FormatStyle(locale: Locale(identifier: "en_US"), calendar: calendar, timeZone: calendar.timeZone)
+            .month(.abbreviated)
+            .day()
+        if !sameYear { style = style.year() }
+        return date.formatted(style)
+    }
+}
+
+/// Projects tab: large title, search, an Active or Archived filter, Pinned and All lists, and a
+/// New project button docked above the tab bar.
 struct ProjectsHubView: View {
     let workspace: ChatWorkspace
     let configuration: OpenChatConfiguration
+    let openSidebar: (() -> Void)?
+    /// The shell's tab bar, placed inside the navigation stack so lists inset above it.
+    var bottomBar: AnyView?
     let onOpenChat: () -> Void
 
     @Environment(\.chatTheme) private var theme
+    @State private var path: [UUID] = []
     @State private var showsArchived = false
     @State private var isCreating = false
+    @State private var query = ""
+    @State private var isSearching = false
 
-    private var archived: [ChatProject] {
-        workspace.projects.filter(\.isArchived).sorted { $0.updatedAt > $1.updatedAt }
+    private func matching(_ projects: [ChatProject]) -> [ChatProject] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        let sorted = projects.sorted { $0.updatedAt > $1.updatedAt }
+        guard !needle.isEmpty else { return sorted }
+        return sorted.filter { $0.name.localizedCaseInsensitiveContains(needle) || $0.instructions.localizedCaseInsensitiveContains(needle) }
     }
 
-    private var allActive: [ChatProject] {
-        workspace.activeProjects.sorted { $0.updatedAt > $1.updatedAt }
-    }
+    private var archived: [ChatProject] { matching(workspace.projects.filter(\.isArchived)) }
+    private var pinned: [ChatProject] { matching(workspace.pinnedProjects) }
+    private var unpinned: [ChatProject] { matching(workspace.activeProjects.filter { !$0.isPinned }) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack {
-                        Text(showsArchived ? "Archived projects" : "Projects")
-                            .font(theme.headlineFont)
-                            .foregroundStyle(theme.primaryTextColor)
-                        Spacer()
+        NavigationStack(path: $path) {
+            list
+                .navigationTitle(showsArchived ? "Archived" : "Projects")
+                .openChatLargeNavigationTitle()
+                .openChatSearch(text: $query, isPresented: $isSearching, prompt: "Search projects")
+                .toolbar {
+                    if let openSidebar {
+                        ToolbarItem(placement: .navigation) {
+                            Button(action: openSidebar) {
+                                MenuBarsGlyph()
+                            }
+                            .accessibilityLabel("Open sidebar")
+                        }
+                    }
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button {
+                            isSearching = true
+                        } label: {
+                            Label("Search", systemImage: "magnifyingglass")
+                        }
                         Menu {
                             Picker("Show", selection: $showsArchived) {
-                                Text("Active").tag(false)
-                                Text("Archived").tag(true)
+                                Label("Active", systemImage: "folder").tag(false)
+                                Label("Archived", systemImage: "archivebox").tag(true)
                             }
                         } label: {
-                            Image(systemName: "line.3.horizontal.decrease")
-                                .foregroundStyle(theme.primaryTextColor)
-                                .frame(width: 36, height: 36)
-                                .background(theme.hairlineColor, in: Circle())
+                            Label("Filter", systemImage: "line.3.horizontal.decrease")
                         }
-                        .accessibilityLabel("Filter projects")
-                    }
-                    .padding(.horizontal, 4)
-
-                    SheetPrimaryButton(title: "New project", systemImage: "plus") {
-                        isCreating = true
-                    }
-
-                    if showsArchived {
-                        projectSection("Archived", projects: archived, emptyText: "No archived projects.")
-                    } else {
-                        if !workspace.pinnedProjects.isEmpty {
-                            projectSection("Pinned", projects: workspace.pinnedProjects, emptyText: nil)
-                        }
-                        projectSection("All projects", projects: allActive, emptyText: "Projects keep related chats, files, and instructions together.")
                     }
                 }
-                .padding(16)
-            }
-            .background(theme.canvasColor.ignoresSafeArea())
-            .navigationDestination(for: UUID.self) { projectID in
-                ProjectDetailView(workspace: workspace, configuration: configuration, projectID: projectID, onOpenChat: onOpenChat)
-            }
-            .openChatHidesNavigationBar()
+                .safeAreaBar(edge: .bottom, spacing: 0) {
+                    VStack(spacing: 0) {
+                        if !showsArchived {
+                            SheetPrimaryButton(title: "New project", systemImage: "plus") {
+                                isCreating = true
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                        }
+                        bottomBar
+                    }
+                }
+                .navigationDestination(for: UUID.self) { projectID in
+                    ProjectDetailView(workspace: workspace, configuration: configuration, projectID: projectID, onOpenChat: onOpenChat)
+                }
         }
+        .tint(theme.primaryTextColor)
+        .animation(.snappy, value: showsArchived)
         .sheet(isPresented: $isCreating) {
-            CreateProjectSheet { name, goal in
+            ProjectDetailsSheet(title: "Create a project") { name, goal in
                 workspace.send(.createProject(name: name, instructions: goal))
             }
             .openChatEnvironment(configuration)
-            .presentationDetents([.large])
         }
     }
 
     @ViewBuilder
-    private func projectSection(_ title: String, projects: [ChatProject], emptyText: String?) -> some View {
-        if projects.isEmpty {
-            if let emptyText {
-                SheetSection(title) {
-                    SheetRow(title: emptyText)
-                }
-            }
-        } else {
-            SheetSection(title) {
-                ForEach(Array(projects.enumerated()), id: \.element.id) { index, project in
-                    if index > 0 { SheetDivider() }
-                    NavigationLink(value: project.id) {
-                        SheetRow(systemImage: project.isPinned ? "pin" : "folder", title: project.name, subtitle: chatCountText(project)) {
-                            DisclosureChevron()
+    private var list: some View {
+        let sections: [(String?, [ChatProject])] = showsArchived
+            ? [(nil, archived)]
+            : [("Pinned", pinned), (pinned.isEmpty ? nil : "All", unpinned)]
+        let isEmpty = sections.allSatisfy { $0.1.isEmpty }
+        List {
+            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                if !section.1.isEmpty {
+                    Section {
+                        ForEach(section.1) { project in
+                            projectRow(project)
                         }
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button {
-                            var updated = project
-                            updated.isPinned.toggle()
-                            workspace.send(.updateProject(updated))
-                        } label: {
-                            Label(project.isPinned ? "Unpin" : "Pin", systemImage: project.isPinned ? "pin.slash" : "pin")
-                        }
-                        Button {
-                            workspace.send(.archiveProject(project.id, !project.isArchived))
-                        } label: {
-                            Label(project.isArchived ? "Unarchive" : "Archive", systemImage: "archivebox")
+                    } header: {
+                        if let title = section.0 {
+                            ListSectionHeader(title: title)
                         }
                     }
                 }
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(theme.canvasColor.ignoresSafeArea())
+        .overlay {
+            if isEmpty {
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else if showsArchived {
+                    ContentUnavailableView("No Archived Projects", systemImage: "archivebox")
+                } else {
+                    ContentUnavailableView("No Projects", systemImage: "folder", description: Text("Projects keep related chats, files, and instructions together."))
+                }
+            }
+        }
     }
 
-    private func chatCountText(_ project: ChatProject) -> String {
-        let count = workspace.conversations(inProject: project.id).count
-        return count == 1 ? "1 chat" : "\(count) chats"
+    private func projectRow(_ project: ChatProject) -> some View {
+        Button {
+            path.append(project.id)
+        } label: {
+            ListRowLabel(systemImage: "folder", title: project.name, detail: ShortDate.text(for: project.updatedAt))
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+        .contextMenu {
+            Button {
+                var updated = project
+                updated.isPinned.toggle()
+                workspace.send(.updateProject(updated))
+            } label: {
+                Label(project.isPinned ? "Unpin" : "Pin", systemImage: project.isPinned ? "pin.slash" : "pin")
+            }
+            Button {
+                workspace.send(.archiveProject(project.id, !project.isArchived))
+            } label: {
+                Label(project.isArchived ? "Unarchive" : "Archive", systemImage: "archivebox")
+            }
+        }
     }
 }
 
-/// One project: Instructions, Files, Memory, and its recent chats.
+/// Plain list row: optional icon, title, and a muted trailing detail such as a date.
+struct ListRowLabel: View {
+    var systemImage: String?
+    let title: String
+    var subtitle: String?
+    var detail: String?
+
+    @Environment(\.chatTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.system(size: 17))
+                    .foregroundStyle(theme.secondaryTextColor)
+                    .frame(width: 24)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(theme.bodyFont)
+                    .foregroundStyle(theme.primaryTextColor)
+                    .lineLimit(1)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(theme.captionFont)
+                        .foregroundStyle(theme.mutedTextColor)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 12)
+            if let detail {
+                Text(detail)
+                    .font(theme.captionFont)
+                    .foregroundStyle(theme.mutedTextColor)
+                    .monospacedDigit()
+            }
+        }
+        .frame(minHeight: 50)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Section title for plain lists, matching the sidebar's headers.
+struct ListSectionHeader: View {
+    let title: String
+
+    @Environment(\.chatTheme) private var theme
+
+    var body: some View {
+        Text(title)
+            .font(theme.bodyFont(size: 15, weight: .semibold))
+            .foregroundStyle(theme.secondaryTextColor)
+            .textCase(nil)
+            .padding(.leading, 4)
+    }
+}
+
+/// One project: its goal, Instructions, Files, and Memory tiles, recent chats, and a floating New chat button.
 struct ProjectDetailView: View {
     let workspace: ChatWorkspace
     let configuration: OpenChatConfiguration
@@ -129,158 +236,198 @@ struct ProjectDetailView: View {
 
     @Environment(\.chatTheme) private var theme
     @Environment(\.chatBrand) private var brand
-    @State private var instructionsDraft = ""
-    @State private var isEditingInstructions = false
+    @Environment(\.dismiss) private var dismiss
     @State private var files: [ChatAttachment] = []
-    @State private var isImportingFile = false
-    @State private var isTakingPhoto = false
-    @State private var isAddingText = false
+    @State private var openSheet: ProjectSheet?
+    @State private var isConfirmingDelete = false
     @State private var errorText: String?
-    #if os(iOS)
-    @State private var isChoosingPhoto = false
-    @State private var photoItems: [PhotosPickerItem] = []
-    #endif
+
+    private enum ProjectSheet: String, Identifiable {
+        case details, instructions, files, memory
+        var id: String { rawValue }
+    }
 
     private var project: ChatProject? {
         workspace.projects.first { $0.id == projectID }
     }
 
     var body: some View {
-        SheetScaffold(title: project?.name ?? "Project", isPushed: true) {
+        Group {
             if let project {
-                instructionsSection(project)
-                filesSection
-                memorySection
-                recentsSection
+                content(project)
             } else {
-                SheetSection {
-                    SheetRow(title: "This project was deleted.")
+                ContentUnavailableView("Project Deleted", systemImage: "folder.badge.minus")
+            }
+        }
+        .background(theme.canvasColor.ignoresSafeArea())
+        .navigationTitle(project?.name ?? "Project")
+        .openChatInlineNavigationTitle()
+        .toolbar {
+            if let project {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        var updated = project
+                        updated.isPinned.toggle()
+                        workspace.send(.updateProject(updated))
+                    } label: {
+                        Label(project.isPinned ? "Unpin" : "Pin", systemImage: project.isPinned ? "pin.fill" : "pin")
+                    }
+                    Menu {
+                        Button { openSheet = .details } label: { Label("Edit details", systemImage: "square.and.pencil") }
+                        Button {
+                            workspace.send(.archiveProject(project.id, !project.isArchived))
+                        } label: {
+                            Label(project.isArchived ? "Unarchive" : "Archive", systemImage: "archivebox")
+                        }
+                        Button(role: .destructive) { isConfirmingDelete = true } label: { Label("Delete", systemImage: "trash") }
+                    } label: {
+                        Label("More", systemImage: "ellipsis")
+                    }
                 }
             }
         }
         .task { reloadFiles() }
-        .fileImporter(isPresented: $isImportingFile, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            Task { await add(await AttachmentLoader.load(urls)) }
+        .sheet(item: $openSheet) { sheet in
+            sheetContent(sheet)
+                .openChatEnvironment(configuration)
         }
-        .sheet(isPresented: $isTakingPhoto) {
-            InlineCameraDrawer(samplePhoto: configuration.previewPhotos.first, height: 520) { attachment in
-                isTakingPhoto = false
-                Task { await add([attachment]) }
-            } onClose: {
-                isTakingPhoto = false
+        .confirmationDialog("Delete this project?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                workspace.send(.deleteProject(projectID))
+                dismiss()
             }
-            .openChatEnvironment(configuration)
-            .presentationDetents([.large])
+        } message: {
+            Text("Its chats stay in your history.")
         }
-        .sheet(isPresented: $isAddingText) {
-            AddProjectTextSheet { attachment in
-                Task { await add([attachment]) }
-            }
-            .openChatEnvironment(configuration)
-            .presentationDetents([.large])
-        }
-        #if os(iOS)
-        .photosPicker(isPresented: $isChoosingPhoto, selection: $photoItems, maxSelectionCount: 10, matching: .images)
-        .onChange(of: photoItems) { _, items in
-            guard !items.isEmpty else { return }
-            photoItems = []
-            Task {
-                var attachments: [ChatAttachment] = []
-                for (offset, item) in items.enumerated() {
-                    if let data = try? await item.loadTransferable(type: Data.self) {
-                        attachments.append(ChatAttachment(kind: .image, filename: "Photo \(offset + 1).jpg", mimeType: "image/jpeg", data: data))
-                    }
-                }
-                await add(attachments)
-            }
-        }
-        #endif
     }
 
-    // MARK: Sections
-
-    private func instructionsSection(_ project: ChatProject) -> some View {
-        SheetSection("Instructions", footer: "Added to every chat in this project.") {
-            VStack(alignment: .leading, spacing: 10) {
-                if isEditingInstructions {
-                    TextField("How should \(brand.assistantName) work in this project?", text: $instructionsDraft, axis: .vertical)
-                        .lineLimit(3...12)
-                        .font(theme.bodyFont)
-                        .foregroundStyle(theme.primaryTextColor)
-                    HStack {
-                        Button("Cancel") { isEditingInstructions = false }
-                            .foregroundStyle(theme.secondaryTextColor)
-                        Spacer()
-                        Button("Save") {
-                            var updated = project
-                            updated.instructions = instructionsDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                            workspace.send(.updateProject(updated))
-                            isEditingInstructions = false
+    private func content(_ project: ChatProject) -> some View {
+        let chats = workspace.conversations(inProject: projectID)
+        return List {
+            Section {
+                VStack(spacing: 12) {
+                    Button { openSheet = .details } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Image(systemName: "info.circle")
+                                .foregroundStyle(theme.secondaryTextColor)
+                            Text(project.instructions.isEmpty ? "Add what this project is for" : project.instructions)
+                                .font(theme.bodyFont)
+                                .foregroundStyle(project.instructions.isEmpty ? theme.mutedTextColor : theme.secondaryTextColor)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .foregroundStyle(theme.accentColor)
+                        .padding(16)
+                        .background(theme.surfaceColor, in: RoundedRectangle(cornerRadius: theme.radii.card, style: .continuous))
+                        .contentShape(Rectangle())
                     }
-                    .font(theme.bodyFont.weight(.semibold))
                     .buttonStyle(.plain)
-                } else {
-                    Text(project.instructions.isEmpty ? "No instructions yet." : project.instructions)
-                        .font(theme.bodyFont)
-                        .foregroundStyle(project.instructions.isEmpty ? theme.mutedTextColor : theme.primaryTextColor)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(project.instructions.isEmpty ? "Add instructions" : "Edit instructions") {
-                        instructionsDraft = project.instructions
-                        isEditingInstructions = true
+
+                    HStack(spacing: 10) {
+                        tile("Instructions", systemImage: "list.bullet.rectangle") { openSheet = .instructions }
+                        tile(filesTitle, systemImage: "doc.on.doc") { openSheet = .files }
+                        tile("Memory", systemImage: "brain") { openSheet = .memory }
                     }
-                    .font(theme.captionFont.weight(.semibold))
-                    .foregroundStyle(theme.accentColor)
-                    .buttonStyle(.plain)
                 }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
-            .padding(16)
+
+            Section {
+                ForEach(chats) { conversation in
+                    Button {
+                        workspace.send(.selectSession(conversation.id))
+                        onOpenChat()
+                    } label: {
+                        ListRowLabel(title: conversation.title, detail: ShortDate.text(for: conversation.updatedAt))
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                }
+                if chats.isEmpty {
+                    Text("Chats in this project show up here.")
+                        .font(theme.captionFont)
+                        .foregroundStyle(theme.mutedTextColor)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+            } header: {
+                ListSectionHeader(title: "Recents")
+            }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .safeAreaBar(edge: .bottom, alignment: .trailing) {
+            PrimaryCircleButton(systemImage: "plus", size: 56, accessibilityLabel: "New chat in this project") {
+                workspace.send(.newSession(projectID: projectID))
+                onOpenChat()
+            }
+            .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+            .padding(.trailing, 20)
+            .padding(.bottom, 8)
+        }
+    }
+
+    private var filesTitle: String {
+        guard configuration.projectFiles != nil else { return "Files" }
+        return files.count == 1 ? "1 file" : "\(files.count) files"
+    }
+
+    private func tile(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 19))
+                Text(title)
+                    .font(theme.bodyFont(size: 15))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(theme.primaryTextColor)
+            .frame(maxWidth: .infinity)
+            .frame(height: 92)
+            .background(theme.surfaceColor, in: RoundedRectangle(cornerRadius: theme.radii.card, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
-    private var filesSection: some View {
-        if configuration.projectFiles == nil {
-            SheetSection("Files") {
-                SheetRow(systemImage: "doc", title: "Project files aren't available in this app.")
-            }
-        } else {
-            SheetSection("Files", footer: errorText) {
-                ForEach(Array(files.enumerated()), id: \.element.id) { index, file in
-                    if index > 0 { SheetDivider() }
-                    SheetRow(systemImage: file.kind == .image ? "photo" : "doc", title: file.filename) {
-                        Button {
-                            Task { await remove(file) }
-                        } label: {
-                            Image(systemName: "trash")
-                                .foregroundStyle(theme.mutedTextColor)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove \(file.filename)")
-                    }
+    private func sheetContent(_ sheet: ProjectSheet) -> some View {
+        switch sheet {
+        case .details:
+            if let project {
+                ProjectDetailsSheet(title: "Edit details", name: project.name, goal: project.instructions) { name, goal in
+                    var updated = project
+                    updated.name = name
+                    updated.instructions = goal
+                    workspace.send(.updateProject(updated))
                 }
-                if !files.isEmpty { SheetDivider() }
-                Menu {
-                    Button { isTakingPhoto = true } label: { Label("Take photo", systemImage: "camera") }
-                    #if os(iOS)
-                    Button { isChoosingPhoto = true } label: { Label("Choose photo", systemImage: "photo.on.rectangle") }
-                    #endif
-                    Button { isImportingFile = true } label: { Label("Choose file", systemImage: "doc") }
-                    Button { isAddingText = true } label: { Label("Add text", systemImage: "text.alignleft") }
-                } label: {
-                    SheetRow(systemImage: "plus", title: "Add files")
-                }
-                .menuOrder(.fixed)
-                .buttonStyle(.plain)
             }
-        }
-    }
-
-    private var memorySection: some View {
-        SheetSection("Memory") {
-            SheetRow(systemImage: "brain", title: "Memory", subtitle: memoryText)
+        case .instructions:
+            if let project {
+                ProjectInstructionsSheet(instructions: project.instructions) { text in
+                    var updated = project
+                    updated.instructions = text
+                    workspace.send(.updateProject(updated))
+                }
+                .presentationDetents([.medium, .large])
+            }
+        case .files:
+            ProjectFilesSheet(configuration: configuration, files: files, errorText: errorText, onAdd: { attachments in
+                Task { await add(attachments) }
+            }, onRemove: { file in
+                Task { await remove(file) }
+            })
+            .presentationDetents([.medium, .large])
+        case .memory:
+            SheetScaffold(title: "Memory") {
+                SheetSection {
+                    SheetRow(systemImage: "brain", title: "Memory", subtitle: memoryText)
+                }
+            }
+            .presentationDetents([.medium])
         }
     }
 
@@ -289,35 +436,6 @@ struct ProjectDetailView: View {
         return configuration.preferences.isMemoryEnabled
             ? "On. \(brand.assistantName) can use details from chats in this project."
             : "Off. Turn it on in More."
-    }
-
-    private var recentsSection: some View {
-        let chats = workspace.conversations(inProject: projectID)
-        return SheetSection("Recents") {
-            Button {
-                workspace.send(.newSession(projectID: projectID))
-                onOpenChat()
-            } label: {
-                SheetRow(systemImage: "square.and.pencil", title: "New chat in this project")
-            }
-            .buttonStyle(.plain)
-            ForEach(chats) { conversation in
-                SheetDivider()
-                Button {
-                    workspace.send(.selectSession(conversation.id))
-                    onOpenChat()
-                } label: {
-                    SheetRow(
-                        systemImage: "bubble.left",
-                        title: conversation.title,
-                        subtitle: conversation.updatedAt.formatted(.relative(presentation: .named))
-                    ) {
-                        DisclosureChevron()
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
     }
 
     // MARK: Files
@@ -352,6 +470,162 @@ struct ProjectDetailView: View {
     }
 }
 
+/// Name and goal for a new or existing project, confirmed from the toolbar.
+struct ProjectDetailsSheet: View {
+    let title: String
+    var name = ""
+    var goal = ""
+    let onSave: (_ name: String, _ goal: String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var draftName = ""
+    @State private var draftGoal = ""
+    @State private var hasLoaded = false
+
+    private var trimmedName: String { draftName.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        SheetScaffold(title: title) {
+            SheetTextInput(label: "What are you working on?", prompt: "Name your project", text: $draftName)
+            SheetTextInput(label: "What are you trying to achieve?", prompt: "Describe your project, goals, or subject", text: $draftGoal, lineLimit: 3...10)
+        } trailing: {
+            Button(role: .confirm) {
+                onSave(trimmedName, draftGoal.trimmingCharacters(in: .whitespacesAndNewlines))
+                dismiss()
+            }
+            .disabled(trimmedName.isEmpty)
+        }
+        .onAppear {
+            guard !hasLoaded else { return }
+            hasLoaded = true
+            draftName = name
+            draftGoal = goal
+        }
+    }
+}
+
+/// Instructions added to every chat in a project.
+struct ProjectInstructionsSheet: View {
+    let instructions: String
+    let onSave: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.chatBrand) private var brand
+    @State private var draft = ""
+    @State private var hasLoaded = false
+
+    var body: some View {
+        SheetScaffold(title: "Instructions") {
+            SheetTextInput(label: "Added to every chat in this project", prompt: "How should \(brand.assistantName) work in this project?", text: $draft, lineLimit: 6...20)
+        } trailing: {
+            Button(role: .confirm) {
+                onSave(draft.trimmingCharacters(in: .whitespacesAndNewlines))
+                dismiss()
+            }
+        }
+        .onAppear {
+            guard !hasLoaded else { return }
+            hasLoaded = true
+            draft = instructions
+        }
+    }
+}
+
+/// A project's files with Add and Remove.
+struct ProjectFilesSheet: View {
+    let configuration: OpenChatConfiguration
+    let files: [ChatAttachment]
+    let errorText: String?
+    let onAdd: ([ChatAttachment]) -> Void
+    let onRemove: (ChatAttachment) -> Void
+
+    @Environment(\.chatTheme) private var theme
+    @State private var isImportingFile = false
+    @State private var isTakingPhoto = false
+    @State private var isAddingText = false
+    #if os(iOS)
+    @State private var isChoosingPhoto = false
+    @State private var photoItems: [PhotosPickerItem] = []
+    #endif
+
+    var body: some View {
+        SheetScaffold(title: "Files") {
+            if configuration.projectFiles == nil {
+                SheetSection {
+                    SheetRow(systemImage: "doc", title: "Project files aren't available in this app.")
+                }
+            } else {
+                SheetSection(footer: errorText) {
+                    if files.isEmpty {
+                        SheetRow(title: "No files yet.")
+                    }
+                    ForEach(Array(files.enumerated()), id: \.element.id) { index, file in
+                        if index > 0 { SheetDivider() }
+                        SheetRow(systemImage: file.kind == .image ? "photo" : "doc", title: file.filename) {
+                            Button {
+                                onRemove(file)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundStyle(theme.mutedTextColor)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove \(file.filename)")
+                        }
+                    }
+                }
+            }
+        } trailing: {
+            if configuration.projectFiles != nil {
+                Menu {
+                    Button { isTakingPhoto = true } label: { Label("Take photo", systemImage: "camera") }
+                    #if os(iOS)
+                    Button { isChoosingPhoto = true } label: { Label("Choose photo", systemImage: "photo.on.rectangle") }
+                    #endif
+                    Button { isImportingFile = true } label: { Label("Choose file", systemImage: "doc") }
+                    Button { isAddingText = true } label: { Label("Add text", systemImage: "text.alignleft") }
+                } label: {
+                    Label("Add files", systemImage: "plus")
+                }
+                .menuOrder(.fixed)
+            }
+        }
+        .fileImporter(isPresented: $isImportingFile, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            Task { onAdd(await AttachmentLoader.load(urls)) }
+        }
+        .sheet(isPresented: $isTakingPhoto) {
+            InlineCameraDrawer(samplePhoto: configuration.previewPhotos.first, height: 520) { attachment in
+                isTakingPhoto = false
+                onAdd([attachment])
+            } onClose: {
+                isTakingPhoto = false
+            }
+            .openChatEnvironment(configuration)
+            .presentationDetents([.large])
+        }
+        .sheet(isPresented: $isAddingText) {
+            AddProjectTextSheet { attachment in onAdd([attachment]) }
+                .openChatEnvironment(configuration)
+        }
+        #if os(iOS)
+        .photosPicker(isPresented: $isChoosingPhoto, selection: $photoItems, maxSelectionCount: 10, matching: .images)
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            photoItems = []
+            Task {
+                var attachments: [ChatAttachment] = []
+                for (offset, item) in items.enumerated() {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        attachments.append(ChatAttachment(kind: .image, filename: "Photo \(offset + 1).jpg", mimeType: "image/jpeg", data: data))
+                    }
+                }
+                onAdd(attachments)
+            }
+        }
+        #endif
+    }
+}
+
 /// Adds a text note to a project as a plain-text file.
 struct AddProjectTextSheet: View {
     let onAdd: (ChatAttachment) -> Void
@@ -364,11 +638,13 @@ struct AddProjectTextSheet: View {
         SheetScaffold(title: "Add text") {
             SheetTextInput(label: "Title", prompt: "Meeting notes", text: $title)
             SheetTextInput(label: "Text", prompt: "Paste or type text", text: $noteText, lineLimit: 6...16)
-            SheetPrimaryButton(title: "Add", isEnabled: !noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+        } trailing: {
+            Button(role: .confirm) {
                 let name = ArtifactExport.sanitizedFilename(title.isEmpty ? "Note" : title)
                 onAdd(ChatAttachment(kind: .file, filename: name + ".txt", mimeType: "text/plain", data: Data(noteText.utf8)))
                 dismiss()
             }
+            .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 }

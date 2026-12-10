@@ -25,6 +25,8 @@ Add `--sheet <name>` to open a chat sheet on launch: `model`, `more`, `connector
 
 Add `--artifact <id>` to open an artifact full screen on launch, for example `art_guide` (Markdown) or `art_tracker` (HTML) in `artifacts-and-files`.
 
+Add `--tab projects` or `--tab artifacts` to open on that tab, and `--sidebar-closed` to keep `workspace-shell`'s sidebar closed.
+
 ## Switching Scenarios Without Relaunching
 
 Open the sidebar and tap Settings. The Settings sheet lists every scenario; tap one to rebuild the app in that state. The `Live endpoint and audio` row opens the same sheet as `--scenario live`.

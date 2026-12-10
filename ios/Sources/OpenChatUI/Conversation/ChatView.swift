@@ -122,6 +122,14 @@ public struct ChatView: View {
         .onAppear {
             context.theme = theme
         }
+        .task(id: shellChrome?.pendingArtifactID) {
+            guard let artifactID = shellChrome?.pendingArtifactID else { return }
+            shellChrome?.clearPendingArtifact()
+            try? await Task.sleep(for: .milliseconds(250))
+            if let artifact = session.activityItems.first(where: { $0.id == artifactID }) {
+                screen.fullScreenArtifact = artifact
+            }
+        }
         .task {
             guard initialSheet != nil || initialArtifactID != nil else { return }
             try? await Task.sleep(for: .milliseconds(600))
@@ -190,8 +198,8 @@ public struct ChatView: View {
         VStack(spacing: 10) {
             if let notice = screen.notice {
                 NoticeBanner(message: notice) { screen.notice = nil }
-                    .padding(.horizontal, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .padding(.horizontal, 24)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity).combined(with: .offset(y: 12)))
             }
             if screen.isFindActive {
                 FindInSessionBar(screen: screen)
@@ -210,7 +218,7 @@ public struct ChatView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: screen.notice)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: screen.notice)
     }
 
     private var canUseProjects: Bool {

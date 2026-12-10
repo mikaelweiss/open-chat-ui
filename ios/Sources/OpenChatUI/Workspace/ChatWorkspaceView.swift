@@ -59,6 +59,8 @@ public struct ChatWorkspaceView: View {
     private let initialArtifactID: String?
 
     @State private var isSidebarOpen: Bool
+    /// An artifact picked in the Artifacts tab, opened full screen once its chat shows.
+    @State private var pendingArtifactID: String?
     /// Horizontal travel of an in-progress sidebar drag, in points.
     @State private var sidebarDrag: CGFloat = 0
     /// Whether the current drag moves the sidebar; decided by the first movement.
@@ -136,6 +138,7 @@ public struct ChatWorkspaceView: View {
                 }
 
                 mainContent
+                    .animation(.easeInOut(duration: 0.2), value: selectedTab)
                     .background(theme.canvasColor.ignoresSafeArea())
                     .disabled(isSidebarOpen)
                     .overlay {
@@ -214,7 +217,9 @@ public struct ChatWorkspaceView: View {
                         workspace: workspace,
                         options: options,
                         openSidebar: { openSidebar() },
-                        bottomBar: options.contains(.bottomBar) ? AnyView(bottomBar) : nil
+                        bottomBar: options.contains(.bottomBar) ? AnyView(bottomBar) : nil,
+                        pendingArtifactID: pendingArtifactID,
+                        clearPendingArtifact: { pendingArtifactID = nil }
                     ),
                     initialDraftAttachments: isInitialSession(session) ? initialDraftAttachments : [],
                     initialDrawer: isInitialSession(session) ? initialDrawer : nil,
@@ -223,21 +228,32 @@ public struct ChatWorkspaceView: View {
                     initialArtifactID: isInitialSession(session) ? initialArtifactID : nil
                 )
                 .id(ObjectIdentifier(session))
-                // A newly picked chat rides the closing slide instead of fading in over a blank frame.
-                .transition(.identity)
+                // Old and new chats crossfade while the card slides back, so the switch never snaps.
+                .transition(.opacity.animation(.easeInOut(duration: 0.24)))
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         case .projects:
             tabPage {
-                ProjectsHubView(workspace: workspace, configuration: configuration) {
+                ProjectsHubView(
+                    workspace: workspace,
+                    configuration: configuration,
+                    openSidebar: options.contains(.sidebar) ? { openSidebar() } : nil,
+                    bottomBar: tabBar
+                ) {
                     selectedTab = .chats
                 }
             }
         case .artifacts:
             tabPage {
-                ArtifactsLibraryView(workspace: workspace) {
+                ArtifactsLibraryView(
+                    workspace: workspace,
+                    openSidebar: options.contains(.sidebar) ? { openSidebar() } : nil,
+                    bottomBar: tabBar
+                ) { conversationID, artifactID in
+                    workspace.send(.selectSession(conversationID))
+                    pendingArtifactID = artifactID
                     selectedTab = .chats
                 }
             }
@@ -251,25 +267,10 @@ public struct ChatWorkspaceView: View {
 
     private func tabPage<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if options.contains(.sidebar) {
-                    HStack {
-                        GlassEffectContainer {
-                            GlassCircleButton(accessibilityLabel: "Open sidebar", action: { openSidebar() }) {
-                                MenuBarsGlyph()
-                            }
-                        }
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if options.contains(.bottomBar) {
-                    bottomBar
-                }
-            }
+    }
+
+    private var tabBar: AnyView? {
+        options.contains(.bottomBar) ? AnyView(bottomBar) : nil
     }
 
     private var bottomBar: some View {
@@ -371,12 +372,17 @@ public struct WorkspaceBottomBar: View {
     }
 }
 
-/// Artifacts and files across every saved chat. Opening one switches to its chat.
+/// Artifacts and files across every saved chat, newest first. Picking one opens it in its chat.
 struct ArtifactsLibraryView: View {
     let workspace: ChatWorkspace
-    let onOpen: () -> Void
+    let openSidebar: (() -> Void)?
+    /// The shell's tab bar, placed inside the navigation stack so the list insets above it.
+    var bottomBar: AnyView?
+    let onOpen: (_ conversationID: UUID, _ artifactID: String) -> Void
 
     @Environment(\.chatTheme) private var theme
+    @State private var query = ""
+    @State private var isSearching = false
 
     private struct Entry: Identifiable {
         let conversation: ChatConversation
@@ -385,45 +391,74 @@ struct ArtifactsLibraryView: View {
     }
 
     private var entries: [Entry] {
-        workspace.conversations
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        return workspace.conversations
             .flatMap { conversation in conversation.items.compactMap(\.artifact).map { Entry(conversation: conversation, artifact: $0) } }
+            .filter { needle.isEmpty || $0.artifact.title.localizedCaseInsensitiveContains(needle) || $0.conversation.title.localizedCaseInsensitiveContains(needle) }
             .sorted { $0.artifact.createdAt > $1.artifact.createdAt }
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Artifacts")
-                    .font(theme.headlineFont)
-                    .foregroundStyle(theme.primaryTextColor)
-                    .padding(.horizontal, 4)
-                let entries = self.entries
-                if entries.isEmpty {
-                    SheetSection {
-                        SheetRow(title: "Artifacts and files from your chats show up here.")
+        NavigationStack {
+            let entries = self.entries
+            List(entries) { entry in
+                Button {
+                    onOpen(entry.conversation.id, entry.artifact.id)
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: ArtifactExport.systemImage(for: entry.artifact))
+                            .font(.system(size: 17))
+                            .foregroundStyle(theme.secondaryTextColor)
+                            .frame(width: 44, height: 44)
+                            .background(theme.surfaceColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        ListRowLabel(
+                            title: entry.artifact.title,
+                            subtitle: "\(ArtifactExport.subtitle(for: entry.artifact)) · \(entry.conversation.title)",
+                            detail: ShortDate.text(for: entry.artifact.createdAt)
+                        )
                     }
-                } else {
-                    SheetSection {
-                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                            if index > 0 { SheetDivider() }
-                            Button {
-                                workspace.send(.selectSession(entry.conversation.id))
-                                onOpen()
-                            } label: {
-                                SheetRow(
-                                    systemImage: ArtifactExport.systemImage(for: entry.artifact),
-                                    title: entry.artifact.title,
-                                    subtitle: entry.conversation.title
-                                ) {
-                                    DisclosureChevron()
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 20))
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(theme.canvasColor.ignoresSafeArea())
+            .overlay {
+                if entries.isEmpty {
+                    if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        ContentUnavailableView("No Artifacts", systemImage: "square.on.square", description: Text("Artifacts and files from your chats show up here."))
+                    } else {
+                        ContentUnavailableView.search(text: query)
                     }
                 }
             }
-            .padding(16)
+            .navigationTitle("Artifacts")
+            .openChatLargeNavigationTitle()
+            .openChatSearch(text: $query, isPresented: $isSearching, prompt: "Search artifacts")
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                bottomBar
+            }
+            .toolbar {
+                if let openSidebar {
+                    ToolbarItem(placement: .navigation) {
+                        Button(action: openSidebar) {
+                            MenuBarsGlyph()
+                        }
+                        .accessibilityLabel("Open sidebar")
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        isSearching = true
+                    } label: {
+                        Label("Search", systemImage: "magnifyingglass")
+                    }
+                }
+            }
         }
+        .tint(theme.primaryTextColor)
     }
 }

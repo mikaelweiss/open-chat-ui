@@ -8,12 +8,24 @@ public struct ChatShellChrome {
     public var openSidebar: @MainActor () -> Void
     /// Shown under the idle composer, for example the bottom tab bar. It steps aside while typing.
     public var bottomBar: AnyView?
+    /// An artifact in this chat to open full screen, picked elsewhere in the shell.
+    public var pendingArtifactID: String?
+    public var clearPendingArtifact: @MainActor () -> Void
 
-    public init(workspace: ChatWorkspace, options: WorkspaceShellOptions, openSidebar: @escaping @MainActor () -> Void, bottomBar: AnyView? = nil) {
+    public init(
+        workspace: ChatWorkspace,
+        options: WorkspaceShellOptions,
+        openSidebar: @escaping @MainActor () -> Void,
+        bottomBar: AnyView? = nil,
+        pendingArtifactID: String? = nil,
+        clearPendingArtifact: @escaping @MainActor () -> Void = {}
+    ) {
         self.workspace = workspace
         self.options = options
         self.openSidebar = openSidebar
         self.bottomBar = bottomBar
+        self.pendingArtifactID = pendingArtifactID
+        self.clearPendingArtifact = clearPendingArtifact
     }
 }
 
