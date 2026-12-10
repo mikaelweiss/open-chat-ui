@@ -15,6 +15,8 @@ public enum ChatWorkspaceCommand: Sendable {
     case createProject(name: String, instructions: String)
     case updateProject(ChatProject)
     case archiveProject(UUID, Bool)
+    /// Deletes the project. Its chats stay, outside any project.
+    case deleteProject(UUID)
     case assignProject(conversationID: UUID, projectID: UUID?)
     case searchSessions(String)
     /// Reloads from the store and re-attaches the active chat's background run. Use when the app returns to the foreground.
@@ -263,6 +265,17 @@ public final class ChatWorkspace {
             projects[index].isArchived = archived
             projects[index].updatedAt = Date()
             await saveProjects()
+
+        case .deleteProject(let id):
+            guard projects.contains(where: { $0.id == id }) else { return }
+            projects.removeAll { $0.id == id }
+            await saveProjects()
+            for conversation in conversations where conversation.projectID == id {
+                await mutateConversation(conversation.id) { $0.projectID = nil }
+            }
+            if let session = activeSession, session.conversation.projectID == nil {
+                session.setProjectInstructions(nil)
+            }
 
         case .assignProject(let conversationID, let projectID):
             if let projectID, !projects.contains(where: { $0.id == projectID }) { return }

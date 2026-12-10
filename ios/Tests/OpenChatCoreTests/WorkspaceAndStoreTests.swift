@@ -204,6 +204,23 @@ struct ChatWorkspaceTests {
         #expect(try await store.loadConversations().first?.projectID == project.id)
     }
 
+    @Test("Deleting a project keeps its chats, outside any project")
+    func deleteProjectKeepsChats() async throws {
+        let conversation = ChatConversation(title: "Chat", items: [.message(MessageItem(role: .user, text: "x"))])
+        let store = InMemoryConversationStore(conversations: [conversation])
+        let workspace = makeWorkspace(store: store)
+        await workspace.load()
+        await workspace.perform(.createProject(name: "Garden", instructions: ""))
+        let project = try #require(workspace.projects.first)
+        await workspace.perform(.assignProject(conversationID: conversation.id, projectID: project.id))
+
+        await workspace.perform(.deleteProject(project.id))
+        #expect(workspace.projects.isEmpty)
+        #expect(try await store.loadProjects().isEmpty)
+        #expect(workspace.conversations.map(\.id) == [conversation.id])
+        #expect(try await store.loadConversations().first?.projectID == nil)
+    }
+
     @Test("New chats in a project get the project's instructions")
     func projectInstructionsApplied() async throws {
         let store = InMemoryConversationStore()
