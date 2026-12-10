@@ -92,12 +92,12 @@ struct ProjectsHubView: View {
                         bottomBar
                     }
                 }
+                .openChatStaysUnderKeyboard()
                 .navigationDestination(for: UUID.self) { projectID in
                     ProjectDetailView(workspace: workspace, configuration: configuration, projectID: projectID, onOpenChat: onOpenChat)
                 }
         }
         .tint(theme.primaryTextColor)
-        .openChatStaysUnderKeyboard()
         .animation(.snappy, value: showsArchived)
         .sheet(isPresented: $isCreating) {
             ProjectDetailsSheet(title: "Create a project") { name, goal in

@@ -115,9 +115,24 @@ extension View {
     }
 
     /// Keeps bars such as the tab bar at the bottom of the screen, under the keyboard, instead of
-    /// riding up above it.
+    /// riding up above it. Inside a `NavigationStack`, apply it to the page, not the stack.
     func openChatStaysUnderKeyboard() -> some View {
         ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    /// Reports whether the software keyboard is on screen. Always `false` where there is none.
+    func openChatKeyboardVisibility(_ isVisible: Binding<Bool>) -> some View {
+        #if os(iOS)
+        self
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                isVisible.wrappedValue = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isVisible.wrappedValue = false
+            }
+        #else
+        self
+        #endif
     }
 
     /// Large navigation title that collapses into the bar on scroll, on iOS.

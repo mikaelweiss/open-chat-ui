@@ -172,7 +172,7 @@ public struct ChatWorkspaceView: View {
                     .shadow(color: .black.opacity(0.4 * progress), radius: 18, x: -2)
                     .offset(x: sidebarWidth * progress)
             }
-            .simultaneousGesture(sidebarDragGesture(width: sidebarWidth), including: isSidebarOpen ? .all : .none)
+            .simultaneousGesture(sidebarDragGesture(width: sidebarWidth), including: isSidebarOpen ? .all : .subviews)
         }
         .task {
             guard !hasLoaded else { return }
@@ -440,6 +440,7 @@ struct ArtifactsLibraryView: View {
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 bottomBar
             }
+            .openChatStaysUnderKeyboard()
             .toolbar {
                 if let openSidebar {
                     ToolbarItem(placement: .navigation) {
@@ -457,6 +458,5 @@ struct ArtifactsLibraryView: View {
             }
         }
         .tint(theme.primaryTextColor)
-        .openChatStaysUnderKeyboard()
     }
 }

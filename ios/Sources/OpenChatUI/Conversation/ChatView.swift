@@ -15,6 +15,9 @@ public struct ChatView: View {
     @State private var context: ChatCapabilityContext
     @State private var greetingDate = Date()
     @State private var pendingArtifact: ArtifactItem?
+    @State private var isKeyboardVisible = false
+    /// Height of the shell's tab bar, reserved under the composer while the keyboard is down.
+    @State private var shellBarHeight: CGFloat = 60
     private let initialSheet: ChatInitialSheet?
     private let initialArtifactID: String?
 
@@ -84,6 +87,17 @@ public struct ChatView: View {
         .safeAreaBar(edge: .bottom, spacing: 0) {
             bottomStack
         }
+        .overlay(alignment: .bottom) {
+            // The tab bar stays at the bottom of the screen, under the keyboard, while the composer
+            // rides above the keyboard.
+            if showsShellBottomBar, let bar = shellChrome?.bottomBar {
+                bar
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shellBarHeight = $0 }
+                    .transition(.opacity)
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+            }
+        }
+        .openChatKeyboardVisibility($isKeyboardVisible)
         .sheet(item: $screen.activeSheet, onDismiss: { presentPendingArtifact() }) { sheet in
             sheetContent(sheet)
                 .openChatEnvironment(configuration)
@@ -213,9 +227,10 @@ public struct ChatView: View {
                     canUseProjects: canUseProjects
                 )
             }
-            if showsShellBottomBar, let bar = shellChrome?.bottomBar {
-                bar
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            if showsShellBottomBar && !isKeyboardVisible {
+                Color.clear
+                    .frame(height: shellBarHeight)
+                    .accessibilityHidden(true)
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: screen.notice)
