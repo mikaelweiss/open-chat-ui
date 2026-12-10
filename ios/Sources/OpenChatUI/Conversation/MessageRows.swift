@@ -319,7 +319,7 @@ struct DeclinedToolRow: View {
     }
 }
 
-/// Copy, Read Aloud, Regenerate, and feedback buttons under a completed reply.
+/// Copy, Share, Read Aloud, feedback, and Regenerate under a completed reply.
 struct MessageActionBar: View {
     let message: MessageItem
     let options: MessageActionOptions
@@ -349,11 +349,17 @@ struct MessageActionBar: View {
                     }
                 }
             }
+            if options.contains(.share) {
+                ShareLink(item: MarkdownPlainText.from(message.text)) {
+                    Image(systemName: "square.and.arrow.up")
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Share")
+            }
             if options.contains(.readAloud) {
                 iconButton(isSpeakingThis ? "stop.fill" : "play", label: isSpeakingThis ? "Stop reading" : "Read aloud", action: onReadAloud)
-            }
-            if options.contains(.regenerate) && canRegenerate {
-                iconButton("arrow.clockwise", label: "Regenerate", action: onRegenerate)
             }
             if options.contains(.feedback) {
                 iconButton(message.feedback == .positive ? "hand.thumbsup.fill" : "hand.thumbsup", label: "Good response") {
@@ -362,6 +368,9 @@ struct MessageActionBar: View {
                 iconButton(message.feedback == .negative ? "hand.thumbsdown.fill" : "hand.thumbsdown", label: "Bad response") {
                     onFeedback(message.feedback == .negative ? nil : .negative)
                 }
+            }
+            if options.contains(.regenerate) && canRegenerate {
+                iconButton("arrow.clockwise", label: "Regenerate", action: onRegenerate)
             }
             Spacer()
         }

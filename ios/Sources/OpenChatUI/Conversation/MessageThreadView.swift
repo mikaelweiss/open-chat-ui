@@ -88,7 +88,7 @@ struct MessageThreadView: View {
                     .id(Self.bottomID)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 16)
             .padding(.bottom, 12)
             .coordinateSpace(name: Self.coordinateSpace)
         }
@@ -194,6 +194,12 @@ struct MessageThreadView: View {
                         onRegenerate: { session.send(.regenerate) },
                         onFeedback: { session.send(.setFeedback(messageID: message.id, $0)) }
                     )
+                }
+                if showsActions, message.id == lastAssistantMessageID, let disclaimer = brand.disclaimer, !disclaimer.isEmpty {
+                    Text(disclaimer)
+                        .font(theme.captionFont)
+                        .foregroundStyle(theme.mutedTextColor)
+                        .padding(.top, 6)
                 }
                 if isFirstReply && session.conversation.isIncognito {
                     Text(brand.resolvedIncognitoNotice)

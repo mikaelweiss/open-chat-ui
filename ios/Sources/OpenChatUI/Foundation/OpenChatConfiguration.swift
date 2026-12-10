@@ -56,8 +56,10 @@ public struct MessageActionOptions: OptionSet, Sendable, Hashable {
     public static let readAloud = MessageActionOptions(rawValue: 1 << 1)
     public static let regenerate = MessageActionOptions(rawValue: 1 << 2)
     public static let feedback = MessageActionOptions(rawValue: 1 << 3)
+    /// Opens the share sheet with the reply as plain text.
+    public static let share = MessageActionOptions(rawValue: 1 << 4)
 
-    public static let full: MessageActionOptions = [.copy, .readAloud, .regenerate, .feedback]
+    public static let full: MessageActionOptions = [.copy, .share, .readAloud, .regenerate, .feedback]
 }
 
 /// Optional features the host app actually backs. Unsupported features stay visible but disabled,

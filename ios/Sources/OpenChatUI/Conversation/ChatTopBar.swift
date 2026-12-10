@@ -72,7 +72,7 @@ struct ChatTopBar: View {
             startPoint: .top,
             endPoint: .bottom
         )
-        .padding(.bottom, -32)
+        .padding(.bottom, -14)
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
     }
