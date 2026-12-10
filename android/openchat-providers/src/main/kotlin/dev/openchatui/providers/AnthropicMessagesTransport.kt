@@ -45,12 +45,22 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
+/** How the transport asks Claude to think. */
+public enum class AnthropicThinkingControl {
+    /** `output_config.effort`, for Claude models from Opus 4.5 on. */
+    Effort,
+
+    /** Extended thinking with `budget_tokens`, for older models. */
+    BudgetTokens,
+}
+
 /** Native Anthropic Messages API transport (`POST /v1/messages`) with extended thinking and tool use. */
 public class AnthropicMessagesTransport(
     public val auth: AuthProvider,
     public val baseUrl: String = "https://api.anthropic.com/v1",
     public val apiVersion: String = "2023-06-01",
     public val maxTokens: Int = 8_192,
+    public val thinkingControl: AnthropicThinkingControl = AnthropicThinkingControl.Effort,
     public val httpClient: HttpClient = UrlConnectionHttpClient(),
 ) : ChatTransport {
     override fun stream(request: ChatRequest): Flow<ChatStreamEvent> = chatEvents {
@@ -68,7 +78,7 @@ public class AnthropicMessagesTransport(
     }
 
     public suspend fun makeHttpRequest(request: ChatRequest): HttpRequest {
-        val body = requestBody(request, maxTokens)
+        val body = requestBody(request, maxTokens, thinkingControl)
         val httpRequest = HttpRequest.jsonPost(
             url = baseUrl.appendingEndpointPath("messages"),
             body = body.jsonString().toByteArray(Charsets.UTF_8),
@@ -82,16 +92,32 @@ public class AnthropicMessagesTransport(
         /** Prefix that marks a reasoning item's opaque blob as a `redacted_thinking` payload rather than a signature. */
         internal const val REDACTED_PREFIX: String = "anthropic-redacted:"
 
+        /** Thinking budgets for models that predate the `effort` parameter. */
         public fun thinkingBudget(effort: ReasoningEffort?): Int? = when (effort) {
-            ReasoningEffort.Low -> 2_048
+            ReasoningEffort.Minimal, ReasoningEffort.Low -> 2_048
             ReasoningEffort.Medium -> 8_192
             ReasoningEffort.High -> 24_576
+            ReasoningEffort.XHigh, ReasoningEffort.Max -> 32_000
             ReasoningEffort.None, null -> null
+        }
+
+        /** The `output_config.effort` value. Anthropic has no "minimal", so it maps to "low". */
+        public fun effortValue(effort: ReasoningEffort): String? = when (effort) {
+            ReasoningEffort.None -> null
+            ReasoningEffort.Minimal, ReasoningEffort.Low -> "low"
+            ReasoningEffort.Medium -> "medium"
+            ReasoningEffort.High -> "high"
+            ReasoningEffort.XHigh -> "xhigh"
+            ReasoningEffort.Max -> "max"
         }
 
         private class Turn(val role: String, val blocks: MutableList<JsonElement>)
 
-        public fun requestBody(request: ChatRequest, maxTokens: Int): JsonObject {
+        public fun requestBody(
+            request: ChatRequest,
+            maxTokens: Int,
+            thinkingControl: AnthropicThinkingControl = AnthropicThinkingControl.Effort,
+        ): JsonObject {
             val systemParts = mutableListOf<String>()
             request.instructions?.trim()?.takeIf { it.isNotEmpty() }?.let(systemParts::add)
 
@@ -168,7 +194,7 @@ public class AnthropicMessagesTransport(
                 }
             }
 
-            val budget = thinkingBudget(request.reasoningEffort)
+            val budget = if (thinkingControl == AnthropicThinkingControl.BudgetTokens) thinkingBudget(request.reasoningEffort) else null
             var tokens = request.maxOutputTokens ?: maxTokens
             if (budget != null && tokens <= budget) tokens = budget + 4_096
 
@@ -211,13 +237,27 @@ public class AnthropicMessagesTransport(
                         }
                     }
                 }
-                if (budget != null) {
-                    putJsonObject("thinking") {
-                        put("type", "enabled")
-                        put("budget_tokens", budget)
+                when (thinkingControl) {
+                    AnthropicThinkingControl.BudgetTokens -> if (budget != null) {
+                        putJsonObject("thinking") {
+                            put("type", "enabled")
+                            put("budget_tokens", budget)
+                        }
+                    } else {
+                        request.temperature?.let { put("temperature", it) }
                     }
-                } else {
-                    request.temperature?.let { put("temperature", it) }
+                    AnthropicThinkingControl.Effort -> {
+                        val effort = request.reasoningEffort?.let(::effortValue)
+                        if (effort != null) {
+                            // Thinking stays adaptive, the model default, which fixes the temperature.
+                            putJsonObject("output_config") { put("effort", effort) }
+                        } else {
+                            if (request.reasoningEffort == ReasoningEffort.None) {
+                                putJsonObject("thinking") { put("type", "disabled") }
+                            }
+                            request.temperature?.let { put("temperature", it) }
+                        }
+                    }
                 }
             }
         }

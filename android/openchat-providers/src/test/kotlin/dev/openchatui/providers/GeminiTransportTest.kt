@@ -45,7 +45,7 @@ class GeminiTransportTest {
             required = listOf("city"),
         )
         val request = ChatRequest(
-            model = "gemini-test",
+            model = "gemini-2.5-flash",
             items = listOf(
                 MessageItem(role = MessageRole.Developer, text = "Use metric units."),
                 MessageItem(role = MessageRole.User, parts = listOf(MessagePart.Text("Weather?"), MessagePart.Image(photo))),
@@ -102,9 +102,20 @@ class GeminiTransportTest {
 
     @Test
     fun reasoningOffSendsZeroBudget() {
-        val body = GeminiTransport.requestBody(ChatRequest("m", emptyList(), reasoningEffort = ReasoningEffort.None))
+        val body = GeminiTransport.requestBody(ChatRequest("gemini-2.5-flash", emptyList(), reasoningEffort = ReasoningEffort.None))
         assertEquals(0, body["generationConfig"]?.get("thinkingConfig")?.get("thinkingBudget")?.intValue)
-        assertNull(GeminiTransport.requestBody(ChatRequest("m", emptyList()))["generationConfig"])
+        assertNull(GeminiTransport.requestBody(ChatRequest("gemini-2.5-flash", emptyList()))["generationConfig"])
+    }
+
+    @Test
+    fun laterModelsTakeANamedThinkingLevel() {
+        fun level(effort: ReasoningEffort): String? {
+            val body = GeminiTransport.requestBody(ChatRequest("models/gemini-3-pro", emptyList(), reasoningEffort = effort))
+            return body["generationConfig"]?.get("thinkingConfig")?.get("thinkingLevel")?.stringValue
+        }
+        assertEquals("minimal", level(ReasoningEffort.None))
+        assertEquals("medium", level(ReasoningEffort.Medium))
+        assertEquals("xhigh", level(ReasoningEffort.Max))
     }
 
     @Test

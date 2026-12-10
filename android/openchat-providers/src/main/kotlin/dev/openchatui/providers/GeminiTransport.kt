@@ -89,12 +89,32 @@ public class GeminiTransport(
     }
 
     public companion object {
+        /** Thinking budgets for Gemini 2.x, which predates `thinkingLevel`. */
         public fun thinkingBudget(effort: ReasoningEffort?): Int? = when (effort) {
-            ReasoningEffort.Low -> 1_024
+            ReasoningEffort.Minimal, ReasoningEffort.Low -> 1_024
             ReasoningEffort.Medium -> 8_192
             ReasoningEffort.High -> 24_576
+            ReasoningEffort.XHigh, ReasoningEffort.Max -> 32_768
             ReasoningEffort.None -> 0
             null -> null
+        }
+
+        /**
+         * The `thinkingLevel` value for Gemini 3 and later. Those models can't turn thinking off, so Off
+         * becomes the lowest level, and Max becomes the highest.
+         */
+        public fun thinkingLevel(effort: ReasoningEffort): String = when (effort) {
+            ReasoningEffort.None, ReasoningEffort.Minimal -> "minimal"
+            ReasoningEffort.Low -> "low"
+            ReasoningEffort.Medium -> "medium"
+            ReasoningEffort.High -> "high"
+            ReasoningEffort.XHigh, ReasoningEffort.Max -> "xhigh"
+        }
+
+        /** Gemini 1.x and 2.x take a token budget; later models take a named level. */
+        public fun usesThinkingBudget(model: String): Boolean {
+            val name = model.substringAfterLast('/')
+            return name.startsWith("gemini-2") || name.startsWith("gemini-1")
         }
 
         private class Content(val role: String, val parts: MutableList<JsonElement>)
@@ -212,10 +232,19 @@ public class GeminiTransport(
                     }
                 }
                 val generationConfig = buildJsonObject {
-                    thinkingBudget(request.reasoningEffort)?.let { budget ->
-                        putJsonObject("thinkingConfig") {
-                            put("thinkingBudget", budget)
-                            put("includeThoughts", budget > 0)
+                    request.reasoningEffort?.let { effort ->
+                        if (usesThinkingBudget(request.model)) {
+                            thinkingBudget(effort)?.let { budget ->
+                                putJsonObject("thinkingConfig") {
+                                    put("thinkingBudget", budget)
+                                    put("includeThoughts", budget > 0)
+                                }
+                            }
+                        } else {
+                            putJsonObject("thinkingConfig") {
+                                put("thinkingLevel", thinkingLevel(effort))
+                                put("includeThoughts", true)
+                            }
                         }
                     }
                     request.temperature?.let { put("temperature", it) }

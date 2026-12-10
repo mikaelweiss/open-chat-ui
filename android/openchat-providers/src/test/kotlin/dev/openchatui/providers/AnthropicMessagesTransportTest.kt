@@ -147,6 +147,29 @@ class AnthropicMessagesTransportTest {
     }
 
     @Test
+    fun effortGoesInOutputConfig() {
+        val request = ChatRequest(
+            model = "m",
+            items = listOf(MessageItem(role = MessageRole.User, text = "Hi")),
+            reasoningEffort = ReasoningEffort.Max,
+            temperature = 0.7,
+        )
+        val body = AnthropicMessagesTransport.requestBody(request, maxTokens = 8_192)
+        assertEquals("max", body["output_config"]?.get("effort")?.stringValue)
+        assertNull(body["thinking"])
+        assertNull(body["temperature"])
+        assertEquals(8_192, body["max_tokens"]?.intValue)
+
+        val minimal = request.copy(reasoningEffort = ReasoningEffort.Minimal)
+        assertEquals("low", AnthropicMessagesTransport.requestBody(minimal, 8_192)["output_config"]?.get("effort")?.stringValue)
+
+        val off = request.copy(reasoningEffort = ReasoningEffort.None)
+        val offBody = AnthropicMessagesTransport.requestBody(off, 8_192)
+        assertEquals("disabled", offBody["thinking"]?.get("type")?.stringValue)
+        assertEquals(0.7, offBody["temperature"]?.doubleValue)
+    }
+
+    @Test
     fun thinkingBudgetRaisesMaxTokensAndDropsTemperature() {
         val request = ChatRequest(
             model = "m",
@@ -154,14 +177,14 @@ class AnthropicMessagesTransportTest {
             reasoningEffort = ReasoningEffort.High,
             temperature = 0.7,
         )
-        val body = AnthropicMessagesTransport.requestBody(request, maxTokens = 8_192)
+        val body = AnthropicMessagesTransport.requestBody(request, maxTokens = 8_192, AnthropicThinkingControl.BudgetTokens)
         assertEquals("enabled", body["thinking"]?.get("type")?.stringValue)
         assertEquals(24_576, body["thinking"]?.get("budget_tokens")?.intValue)
         assertTrue((body["max_tokens"]?.intValue ?: 0) > 24_576)
         assertNull(body["temperature"])
 
         val off = ChatRequest(model = "m", items = emptyList(), reasoningEffort = ReasoningEffort.None, temperature = 0.7)
-        val offBody = AnthropicMessagesTransport.requestBody(off, maxTokens = 512)
+        val offBody = AnthropicMessagesTransport.requestBody(off, maxTokens = 512, AnthropicThinkingControl.BudgetTokens)
         assertNull(offBody["thinking"])
         assertEquals(0.7, offBody["temperature"]?.doubleValue)
     }
